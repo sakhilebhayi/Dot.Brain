@@ -23,7 +23,8 @@
       "check": "memory_outbox",
       "since": "2026-11-27",
       "until": "2026-12-31",
-      "reason": "Owner order 2026-11-27: essential-only cron (DOT_CRON_ESSENTIAL_ONLY) skips memory:flush, so the outbox grows by design. Review on expiry or when cron is restored."
+      "reason": "Owner order 2026-11-27: essential-only cron (DOT_CRON_ESSENTIAL_ONLY) skips memory:flush, so the outbox grows by design. Review on expiry or when cron is restored.",
+      "max_status": "critical"
     }
   ]
 }

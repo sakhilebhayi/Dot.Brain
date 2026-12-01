@@ -55,26 +55,32 @@ export function pickIssue(issues, signature, now = new Date()) {
  * than a silent miss).
  */
 export async function findIssueForSignature({ manifest, signature, run, now = new Date() }) {
-  let stdout;
-  try {
-    ({ stdout } = await run('gh', [
-      'issue', 'list',
-      '-R', manifest.repo,
-      '--state', 'all',
-      '--search', `"${signature}" in:title`,
-      '--json', 'number,url,state,title,closedAt',
-      '--limit', '50',
-    ]));
-  } catch {
-    return null;
-  }
-  let issues;
-  try {
-    issues = JSON.parse(String(stdout ?? '').trim() || '[]');
-  } catch {
-    return null;
-  }
-  return pickIssue(issues, signature, now);
+  // Two small queries instead of one (EA-8): the oldest OPEN issue first, so
+  // it is found however many duplicates a signature once had (a single
+  // 50-result query could miss the one the backlog clean-up kept), then the
+  // most recently closed ones for the 24-hour reopen.
+  const query = async (state, sort, limit) => {
+    try {
+      const { stdout } = await run('gh', [
+        'issue', 'list',
+        '-R', manifest.repo,
+        '--state', state,
+        '--search', `"${signature}" in:title ${sort}`,
+        '--json', 'number,url,state,title,closedAt,stateReason',
+        '--limit', String(limit),
+      ]);
+      const parsed = JSON.parse(String(stdout ?? '').trim() || '[]');
+      return Array.isArray(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  };
+  const open = await query('open', 'sort:created-asc', 100);
+  if (open === null) return null;
+  const openPick = pickIssue(open, signature, now);
+  if (openPick?.reuse === 'open') return openPick;
+  const closed = await query('closed', 'sort:updated-desc', 10);
+  return closed === null ? null : pickIssue(closed, signature, now);
 }
 
 function bodyFile(text) {
@@ -91,8 +97,17 @@ export async function openOrReuseIssue({ manifest, incident, run, title, body, c
   const existing = await findIssueForSignature({ manifest, signature: incident.signature, run, now });
 
   if (existing) {
-    if (existing.reuse === 'reopen') {
+    // A human closed it as "not planned": say it recurred, but do not undo
+    // their decision by reopening it (EA-8).
+    const humanDeclined = String(existing.stateReason ?? '').toUpperCase() === 'NOT_PLANNED';
+    if (existing.reuse === 'reopen' && !humanDeclined) {
       await run('gh', ['issue', 'reopen', String(existing.number), '-R', manifest.repo]);
+    }
+    // An escalation reusing a recommendation issue makes the title say a
+    // human is needed (EA-8): the comment alone would sit under "proposed
+    // remediation".
+    if (title && / -- human needed$/.test(title) && !/ -- human needed$/.test(existing.title ?? '')) {
+      await run('gh', ['issue', 'edit', String(existing.number), '-R', manifest.repo, '--title', title]);
     }
     await run('gh', [
       'issue', 'comment', String(existing.number),

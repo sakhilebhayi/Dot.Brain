@@ -159,7 +159,10 @@ export function normalizeChecks(healthResult, {
     };
   }
   const normalized = {};
-  for (const [key, check] of Object.entries(healthResult.checks)) {
+  for (const [rawKey, check] of Object.entries(healthResult.checks)) {
+    // A check key reaches issue titles, tables and the GitHub search query, so
+    // it is reduced to a plain identifier (EA-8): no spaces, quotes, @mentions.
+    const key = sanitizeCheckKey(rawKey);
     normalized[key] = {
       status: VALID_STATUSES.includes(check?.status) ? check.status : 'unknown',
       message: typeof check?.message === 'string' ? check.message : '',
@@ -167,4 +170,10 @@ export function normalizeChecks(healthResult, {
     };
   }
   return normalized;
+}
+
+/** `[a-z0-9_]`, at most 64 characters; anything else becomes `_`. */
+export function sanitizeCheckKey(key) {
+  const cleaned = String(key).toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 64);
+  return cleaned === '' ? 'unnamed_check' : cleaned;
 }

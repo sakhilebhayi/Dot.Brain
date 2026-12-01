@@ -32,7 +32,8 @@
       "check": "telemetry_ingestion",
       "since": "2026-11-27",
       "until": "2026-12-31",
-      "reason": "Owner order 2026-11-27: Mines cron fully paused (host at 100% CPU; cron runner disable mines). Expected while paused; review when Mines PR #1450 merges or on expiry."
+      "reason": "Owner order 2026-11-27: Mines cron fully paused (host at 100% CPU; cron runner disable mines). Expected while paused; review when Mines PR #1450 merges or on expiry.",
+      "max_status": "critical"
     },
     {
       "check": "integration_sync",
@@ -44,7 +45,8 @@
       "check": "production_freshness",
       "since": "2026-11-27",
       "until": "2026-12-31",
-      "reason": "Owner order 2026-11-27: Mines cron fully paused (host at 100% CPU; cron runner disable mines). Expected while paused; review when Mines PR #1450 merges or on expiry."
+      "reason": "Owner order 2026-11-27: Mines cron fully paused (host at 100% CPU; cron runner disable mines). Expected while paused; review when Mines PR #1450 merges or on expiry.",
+      "max_status": "critical"
     },
     {
       "check": "provider_data_freshness",

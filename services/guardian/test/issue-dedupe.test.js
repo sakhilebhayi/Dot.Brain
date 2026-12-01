@@ -172,7 +172,7 @@ test('when the GitHub lookup fails the guardian still opens an issue (a duplicat
 test('an acknowledged check is observed and recorded, never raised as an issue', async () => {
   const w = world({
     checks: { telemetry_ingestion: { status: 'critical' } },
-    extra: { acknowledged: [{ check: 'telemetry_ingestion', since: '2026-11-27', until: '2026-12-31', reason: 'Owner essential-only cron order: Mines scheduler paused.' }] },
+    extra: { acknowledged: [{ check: 'telemetry_ingestion', since: '2026-11-27', until: '2026-12-31', reason: 'Owner essential-only cron order: Mines scheduler paused.', max_status: 'critical' }] },
   });
   const summary = await w.poll();
   assert.equal(summary[0].actions[0].action, 'observe');
@@ -262,4 +262,100 @@ test('a sustained sev1 is ONE incident and ONE issue for the whole outage, close
   await w.poll();
   assert.equal(listIncidents(w.store)[0].status, 'resolved');
   assert.equal(w.gh.issues[0].state, 'CLOSED');
+});
+
+test('an acknowledgement covers warnings only unless it says max_status critical (EA-8)', () => {
+  const m = { acknowledged: [
+    { check: 'scheduler', since: '2026-12-01', until: '2026-12-31', reason: 'r' },
+    { check: 'telemetry_ingestion', since: '2026-12-01', until: '2026-12-31', reason: 'r', max_status: 'critical' },
+  ] };
+  const at = new Date('2026-12-10T00:00:00Z');
+  assert.ok(acknowledgementFor(m, 'scheduler', at, 'sev3'));
+  assert.equal(acknowledgementFor(m, 'scheduler', at, 'sev2'), null, 'a critical scheduler failure is raised');
+  assert.ok(acknowledgementFor(m, 'telemetry_ingestion', at, 'sev2'));
+  assert.equal(acknowledgementFor(m, 'telemetry_ingestion', at, 'sev1'), null);
+});
+
+test('fetch-failure checks can never be acknowledged (EA-8)', () => {
+  const base = { platform: 'dot-mines', health_url: 'https://mines.test/guardian/health', token_env: 'T', repo: REPO, default_branch: 'main', deploy: { workflow: 'deploy.yml' }, autonomy_level: 2 };
+  for (const check of ['access', 'maintenance', 'contract', 'config']) {
+    assert.throws(() => validateManifest({ ...base, acknowledged: [{ check, since: '2026-12-01', until: '2026-12-31', reason: 'An owner decision, written down.' }] }), /fetch-failure/);
+  }
+  assert.throws(() => validateManifest({ ...base, acknowledged: [{ check: 'queue', since: '2026-12-01', until: '2026-12-31', reason: 'An owner decision, written down.', max_status: 'sev1' }] }), /max_status/);
+});
+
+test('a check first recommended at warning that becomes a sev1 is escalated: issue retitled, run fails (EA-8)', async () => {
+  const { listIncidents } = await import('../src/store.js');
+  const { newSev1Escalations } = await import('../src/report.js');
+  const w = world({ checks: { database: { status: 'warning' } } });
+  const first = await w.poll();
+  assert.equal(first[0].actions[0].action, 'recommend');
+  w.advance(5 * MIN);
+  w.set({ database: { status: 'critical' } });
+  const second = await w.poll();
+  assert.equal(second[0].actions[0].action, 'escalate');
+  assert.notEqual(second[0].actions[0].issue, 'already-open');
+  assert.equal(listIncidents(w.store)[0].status, 'escalated');
+  assert.equal(newSev1Escalations(second).length, 1, 'the owner is emailed');
+  assert.equal(w.gh.issues.length, 1, 'same issue');
+  assert.ok(w.gh.ops.includes('edit'), 'retitled to human needed');
+  w.advance(5 * MIN);
+  const third = await w.poll();
+  assert.equal(newSev1Escalations(third).length, 0, 'once per outage');
+});
+
+test('an issue a human closed as not planned gets a comment, not a reopen (EA-8)', async () => {
+  const w = world({
+    checks: { queue: { status: 'warning' } },
+    seed: [{ number: 1, url: `https://github.com/${REPO}/issues/1`, title: '[guardian] sev3 dot-mines:queue:warning -- proposed remediation', state: 'CLOSED', stateReason: 'NOT_PLANNED', closedAt: '2026-12-01T11:00:00Z', comments: 0 }],
+  });
+  await w.poll();
+  assert.equal(w.gh.issues[0].state, 'CLOSED');
+  assert.equal(w.gh.issues[0].comments, 1);
+  assert.ok(!w.gh.ops.includes('reopen'));
+  assert.equal(w.gh.issues.length, 1);
+});
+
+test('legacy escalated rows cannot absorb a new outage, and a recovery clears them in one poll (EA-8)', async () => {
+  const { insertIncident, setIncidentStatus, listIncidents } = await import('../src/store.js');
+  const { newSev1Escalations } = await import('../src/report.js');
+  const w = world({ checks: { database: { status: 'healthy' } } });
+  // Three stray escalated rows from the pre-EA-5 flood, last seen days ago.
+  for (let i = 0; i < 3; i += 1) {
+    insertIncident(w.store, { incident_uid: `old-${i}`, platform: 'dot-mines', check_key: 'database', signature: 'dot-mines:database:critical', severity: 'sev1', detail: {} }, new Date('2026-11-23T10:00:00Z'));
+    setIncidentStatus(w.store, `old-${i}`, 'escalated', new Date('2026-11-23T10:00:00Z'));
+  }
+  // A NEW outage now: a fresh incident, a fresh alarm.
+  w.set({ database: { status: 'critical' } });
+  const outage = await w.poll();
+  assert.equal(outage[0].opened, 1);
+  assert.equal(newSev1Escalations(outage).length, 1);
+  // Recovery: the newest owner resolves; nothing old is left owning the check.
+  w.advance(5 * MIN);
+  w.set({ database: { status: 'healthy' } });
+  const healed = await w.poll();
+  assert.equal(healed[0].resolved, 1);
+  const statuses = listIncidents(w.store).map((i) => i.status).sort();
+  assert.deepEqual(statuses, ['resolved', 'superseded', 'superseded', 'superseded']);
+});
+
+test('a recovery with several stray owners resolves the newest and supersedes the rest, closing one issue (EA-8)', async () => {
+  const { insertIncident, setIncidentStatus, listIncidents } = await import('../src/store.js');
+  const w = world({ checks: { queue: { status: 'healthy' } } });
+  for (let i = 0; i < 4; i += 1) {
+    insertIncident(w.store, { incident_uid: `q-${i}`, platform: 'dot-mines', check_key: 'queue', signature: 'dot-mines:queue:warning', severity: 'sev3', detail: {} }, new Date('2026-12-01T11:00:00Z'));
+  }
+  setIncidentStatus(w.store, 'q-0', 'escalated');
+  const summary = await w.poll();
+  assert.equal(summary[0].resolved, 1);
+  assert.deepEqual(listIncidents(w.store).map((i) => i.status).sort(), ['resolved', 'superseded', 'superseded', 'superseded']);
+  assert.ok(w.gh.ops.filter((op) => op === 'close').length <= 1, 'no burst of issue closes');
+});
+
+test('platform check keys are reduced to plain identifiers before they reach titles or search (EA-8)', async () => {
+  const { sanitizeCheckKey } = await import('../src/health.js');
+  assert.equal(sanitizeCheckKey('queue'), 'queue');
+  assert.equal(sanitizeCheckKey('Queue "x" @owner'), 'queue__x___owner');
+  assert.equal(sanitizeCheckKey(''), 'unnamed_check');
+  assert.equal(sanitizeCheckKey('a'.repeat(100)).length, 64);
 });

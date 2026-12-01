@@ -153,6 +153,17 @@ export function newIncidentUid(platform, now = new Date()) {
  */
 export const OWNING_STATUSES = [...ACTIVE_STATUSES, 'escalated'];
 
+/** Statuses an operator should see as current (status, dashboard). */
+export const CURRENT_STATUSES = OWNING_STATUSES;
+
+/** Every incident that owns this check, newest first (EA-8: recovery resolves them all). */
+export function owningIncidentsForCheck(store, platform, checkKey) {
+  const placeholders = OWNING_STATUSES.map(() => '?').join(',');
+  return store.prepare(
+    `SELECT * FROM incidents WHERE platform = ? AND check_key = ? AND status IN (${placeholders}) ORDER BY id DESC`,
+  ).all(platform, checkKey, ...OWNING_STATUSES);
+}
+
 export function activeIncidentForCheck(store, platform, checkKey) {
   const placeholders = OWNING_STATUSES.map(() => '?').join(',');
   return store.prepare(
@@ -337,6 +348,16 @@ export function issueRetryWaitMs(store, incidentUid, now = new Date()) {
 
 export function clearIssueFailure(store, incidentUid) {
   store.prepare('DELETE FROM issue_attempts WHERE incident_uid = ?').run(incidentUid);
+}
+
+/**
+ * Has a HUMAN-NEEDED escalation been raised for this incident? Recommendation
+ * rows share the table (reason 'recommendation: ...') and must not count:
+ * before EA-8, an incident first recommended at warning and then turning into
+ * a sev1 was never escalated -- no 'escalated' status, no failed run, no email.
+ */
+export function hasHumanEscalation(store, incidentUid) {
+  return store.prepare("SELECT COUNT(*) AS n FROM escalations WHERE incident_uid = ? AND reason NOT LIKE 'recommendation:%'").get(incidentUid).n > 0;
 }
 
 export function hasEscalation(store, incidentUid) {

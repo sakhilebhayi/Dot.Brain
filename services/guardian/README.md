@@ -142,7 +142,8 @@ unit-tested:
 - Autonomous action requires level ≥ 3 **and** confidence ≥ 0.6 **and**
   risk ≤ 0.4 **and** deploy budget available (`max_deploys_per_6h`).
 - Confidence starts at 0.5 and only crosses the floor with the guardian's
-  own verified history (≥ 2 verified fixes at ≥ 80% held). Prior rollbacks
+  own verified history (1 verified fix reaches the 0.6 floor; ≥ 2 at ≥ 80% held
+  give 0.8). Prior rollbacks
   recorded in Dot.Memory subtract.
 - `max_fix_attempts` (default 2) per incident; then escalate.
 - Two consecutive failed post-deploy verifications open the platform's

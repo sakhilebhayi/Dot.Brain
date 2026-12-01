@@ -46,7 +46,7 @@ test('summarize computes the dashboard totals', () => {
   const summary = summarize(store);
 
   assert.equal(summary.totals.incidents, 3);
-  assert.equal(summary.totals.active, 1);
+  assert.equal(summary.totals.active, 2, "open + escalated: an escalated incident is still current (EA-8)");
   assert.equal(summary.totals.resolved, 1);
   assert.equal(summary.totals.escalated, 1);
   assert.equal(summary.totals.auto_fixed, 1);
@@ -127,7 +127,8 @@ test('only a NEW sev1 escalation fails the run (EA-5, N-01)', async () => {
       { incident_uid: 'e', action: 'escalate', severity: 'sev1', issue: null, error: 'gh failed' },
     ] },
   ]);
-  assert.deepEqual(found.map((e) => e.incident_uid), ['a']);
+  // 'e' (the issue could not be opened) alarms too since EA-8: the email must not depend on the issue.
+  assert.deepEqual(found.map((e) => e.incident_uid), ['a', 'e']);
 });
 
 test('guardian-cron.yml turns exit 3 into a failed run and the heartbeat workflow exists', async () => {

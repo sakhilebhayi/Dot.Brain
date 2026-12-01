@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { loadManifests } from './registry.js';
 import { assertTokenHosts } from './token-hosts.js';
-import { openStore, listIncidents, listEscalations, breakerFor, resetBreaker } from './store.js';
+import { CURRENT_STATUSES, openStore, listIncidents, listEscalations, breakerFor, resetBreaker } from './store.js';
 import { runPoll } from './guardian.js';
 import { memoryConfig, flush } from './memory-client.js';
 import { writeReport, summarize, publicSummary, newSev1Escalations } from './report.js';
@@ -114,11 +114,11 @@ async function main() {
   if (command === 'status') {
     const { store, manifests } = loadContext(argv);
     for (const manifest of manifests) {
-      const active = listIncidents(store, { platform: manifest.platform, statuses: ['open', 'remediating'] });
+      const active = listIncidents(store, { platform: manifest.platform, statuses: CURRENT_STATUSES });
       const breaker = breakerFor(store, manifest.platform);
       console.log(`${manifest.platform}: ${active.length} active incident(s), breaker ${breaker.state}`);
       for (const incident of active) {
-        console.log(`  - ${incident.severity} ${incident.signature} (attempts ${incident.attempts}, since ${incident.first_seen})`);
+        console.log(`  - ${incident.severity} ${incident.signature} [${incident.status}] (attempts ${incident.attempts}, since ${incident.first_seen})`);
       }
     }
     return 0;

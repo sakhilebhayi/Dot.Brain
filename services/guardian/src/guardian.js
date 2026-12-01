@@ -13,6 +13,7 @@ import {
   clearIssueFailure,
   deploymentsSince,
   hasEscalation,
+  hasHumanEscalation,
   issueUrlsForIncident,
   issueRetryDelayMs,
   issueRetryWaitMs,
@@ -78,6 +79,7 @@ export async function runPoll({
 
   const bornAt = Date.parse(stateCreatedAt(store) ?? now().toISOString());
   const stateIsNew = now().getTime() - bornAt < STATE_CONTINUITY_MS;
+  policy.stateProven = !stateIsNew;
 
   for (const declared of manifests) {
     const manifest = applyPolicy(declared, policy);
@@ -134,7 +136,7 @@ export async function runPoll({
         recall,
         breakerOpen: breakerFor(store, manifest.platform).state === 'open',
         deploysLast6h: deploymentsSince(store, manifest.platform, sinceIso).length,
-        acknowledgement: acknowledgementFor(manifest, incident.check_key, now()),
+        acknowledgement: acknowledgementFor(manifest, incident.check_key, now(), incident.severity),
         verified: verifiedFixesFor(store, manifest.platform, incident.signature),
       });
       let decision = policy.mode === 'observe'
@@ -221,7 +223,7 @@ async function act({ incident, decision, recall, manifest, store, memoryCfg, fet
   }
 
   if (decision.action === 'escalate') {
-    if (hasEscalation(store, incident.incident_uid)) {
+    if (hasHumanEscalation(store, incident.incident_uid)) {
       return { issue: 'already-open' };
     }
     const issueUrl = await escalation.raise({

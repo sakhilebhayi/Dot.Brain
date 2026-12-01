@@ -5,7 +5,7 @@ import { getIncident, insertIncident, lastDeployment, recordDeployment } from '.
 import { fakeRun, manifest, tempStore } from './helpers.js';
 import { loadPolicy } from '../src/policy.js';
 
-const GRANTED = loadPolicy({ GUARDIAN_AUTONOMY_ALLOW: 'dot-mines:3' });
+const GRANTED = { ...loadPolicy({ GUARDIAN_AUTONOMY_ALLOW: 'dot-mines:3' }), stateProven: true };
 
 function seedIncident(store, overrides = {}) {
   return insertIncident(store, {
@@ -155,9 +155,10 @@ test('execute refuses without an owner grant, without a policy, or with the kill
   const redeploy = decisionFor({ key: 'redeploy', kind: 'workflow', risk: 0.2, description: '' });
   for (const [policy, pattern] of [
     [undefined, /no policy/],
-    [loadPolicy({}), /owner grant required/],
-    [loadPolicy({ GUARDIAN_AUTONOMY_ALLOW: 'dot-farms:3' }), /owner grant required/],
-    [loadPolicy({ GUARDIAN_AUTONOMY_ALLOW: 'dot-mines:3', GUARDIAN_KILL_SWITCH: 'observe' }), /kill switch/],
+    [{ ...loadPolicy({}), stateProven: true }, /owner grant required/],
+    [{ ...loadPolicy({ GUARDIAN_AUTONOMY_ALLOW: 'dot-farms:3' }), stateProven: true }, /owner grant required/],
+    [{ ...loadPolicy({ GUARDIAN_AUTONOMY_ALLOW: 'dot-mines:3', GUARDIAN_KILL_SWITCH: 'observe' }), stateProven: true }, /kill switch/],
+    [loadPolicy({ GUARDIAN_AUTONOMY_ALLOW: 'dot-mines:3' }), /no proven continuity/],
   ]) {
     const store = tempStore();
     const run = fakeRun();

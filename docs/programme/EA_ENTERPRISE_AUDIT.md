@@ -232,3 +232,16 @@ and EA-4.
 
 Accepted owner decisions (recorded, not scored as defects): the essential-only cron order on the platforms;
 backups paused until the ecosystem is complete (Dot.Brain holds no host data); all platforms at level 2.
+
+---
+
+## 6. Progress (2026-12-01)
+
+All phases EA-1 to EA-8 were built and merged on green CI on 2026-12-01, by owner order (#45 to #52).
+A merge to `main` is Dot.Brain's deploy. The independent re-score is **6.6 / 10**. Per-phase results,
+the reviewers' findings, and the remaining owner items are in [`EA_FINAL_REPORT.md`](EA_FINAL_REPORT.md).
+
+One correction to the baseline: F-01's root cause is the store, not GitHub's search.
+`activeIncidentForCheck` did not count `escalated` incidents. As a result, every poll during an outage
+opened a new incident and a new sev1 issue. EA-5 fixed this, and EA-8 cleared out the stray rows the
+bug had left behind.

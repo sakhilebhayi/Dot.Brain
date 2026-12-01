@@ -79,7 +79,9 @@ export async function execute({ incident, decision, manifest, store, run, policy
  * once CI is green and trigger the deploy workflow.
  */
 export async function revertLastDeployment({ incident, decision, manifest, store, run, autoMerge, reason, policy, now = new Date() }) {
-  if (autoMerge) assertMayAct(manifest, policy);
+  // Pushing a branch and opening a PR on a platform repo is an action too:
+  // checked whether or not it will merge (EA-8).
+  assertMayAct(manifest, policy);
   const previous = lastDeployment(store, incident.platform);
   const branch = `guardian/incident-${incident.incident_uid}`;
   const workdir = join(mkdtempSync(join(tmpdir(), 'guardian-remediate-')), 'repo');
