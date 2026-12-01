@@ -57,6 +57,22 @@ CREATE TABLE IF NOT EXISTS escalations (
   issue_url TEXT,
   raised_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS state_meta (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS memory_sync (
+  incident_uid TEXT PRIMARY KEY,
+  fingerprint TEXT NOT NULL,
+  at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS recall_cache (
+  platform TEXT NOT NULL,
+  signature TEXT NOT NULL,
+  data TEXT NOT NULL,
+  at TEXT NOT NULL,
+  PRIMARY KEY (platform, signature)
+);
 CREATE TABLE IF NOT EXISTS verified_fixes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   platform TEXT NOT NULL,
@@ -84,6 +100,10 @@ export function openStore(dbPath) {
   const db = new DatabaseSync(dbPath);
   db.exec(SCHEMA);
   migrate(db);
+  // The first open of a database stamps its birth. A store that is new is a
+  // store that may have been LOST (the Actions cache can miss or evict), and
+  // with it the breaker, the attempt counters and the deploy budget (EA-4).
+  db.prepare("INSERT OR IGNORE INTO state_meta (key, value) VALUES ('created_at', ?)").run(new Date().toISOString());
   return db;
 }
 
@@ -382,4 +402,42 @@ export function verifiedFixesFor(store, platform, signature) {
   return store.prepare('SELECT ok, at FROM verified_fixes WHERE platform = ? AND signature = ? ORDER BY id DESC LIMIT 20')
     .all(platform, signature)
     .map((row) => ({ ok: row.ok === 1, at: row.at }));
+}
+
+/** When this store was first created (its continuity), as an ISO string. */
+export function stateCreatedAt(store) {
+  return store.prepare("SELECT value FROM state_meta WHERE key = 'created_at'").get()?.value ?? null;
+}
+
+/** For tests and for a deliberate restore: set the store's birth time. */
+export function setStateCreatedAt(store, iso) {
+  store.prepare("INSERT INTO state_meta (key, value) VALUES ('created_at', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(iso);
+}
+
+/** Write an ongoing incident to Dot.Memory only when it changed or once an hour (EA-4, P-01). */
+export const MEMORY_HEARTBEAT_MS = 60 * 60 * 1000;
+
+export function memoryWriteDue(store, incidentUid, fingerprint, now = new Date()) {
+  const row = store.prepare('SELECT fingerprint, at FROM memory_sync WHERE incident_uid = ?').get(incidentUid);
+  return !row || row.fingerprint !== fingerprint || now.getTime() - Date.parse(row.at) >= MEMORY_HEARTBEAT_MS;
+}
+
+export function markMemoryWritten(store, incidentUid, fingerprint, now = new Date()) {
+  store.prepare(`INSERT INTO memory_sync (incident_uid, fingerprint, at) VALUES (?, ?, ?)
+    ON CONFLICT(incident_uid) DO UPDATE SET fingerprint = excluded.fingerprint, at = excluded.at`)
+    .run(incidentUid, fingerprint, now.toISOString());
+}
+
+export const RECALL_TTL_MS = 60 * 60 * 1000;
+
+export function cachedRecall(store, platform, signature, now = new Date()) {
+  const row = store.prepare('SELECT data, at FROM recall_cache WHERE platform = ? AND signature = ?').get(platform, signature);
+  if (!row || now.getTime() - Date.parse(row.at) >= RECALL_TTL_MS) return null;
+  try { return JSON.parse(row.data); } catch { return null; }
+}
+
+export function cacheRecall(store, platform, signature, data, now = new Date()) {
+  store.prepare(`INSERT INTO recall_cache (platform, signature, data, at) VALUES (?, ?, ?, ?)
+    ON CONFLICT(platform, signature) DO UPDATE SET data = excluded.data, at = excluded.at`)
+    .run(platform, signature, JSON.stringify(data), now.toISOString());
 }

@@ -8,6 +8,7 @@ import {
   listIncidents,
   listMemoryOutbox,
   recordVerifiedFix,
+  setStateCreatedAt,
 } from '../src/store.js';
 import { fakeFetch, fakeRun, healthDoc, jsonResponse, manifest, noSleep, tempStore } from './helpers.js';
 
@@ -43,6 +44,7 @@ function world({ checks, recallData = { matches: 0 }, memoryDown = false }) {
 
 /** The guardian's own verified history for a signature: the only thing that earns confidence. */
 function seedHeld(store, signature) {
+  setStateCreatedAt(store, '2026-01-01T00:00:00Z'); // a store with proven continuity (EA-4)
   for (let i = 0; i < 3; i += 1) recordVerifiedFix(store, { platform: 'dot-mines', signature, ok: true });
 }
 

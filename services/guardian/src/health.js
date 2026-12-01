@@ -15,6 +15,9 @@ const VALID_STATUSES = ['healthy', 'warning', 'critical', 'unknown'];
  *   config         -- 404, or no token: we are pointed at the wrong place
  *   contract       -- answered, but not with dot-guardian/v1
  */
+/** A dot-guardian/v1 document is a few KB; anything far larger is not one (EA-4, P-03). */
+export const MAX_BODY_CHARS = 256 * 1024;
+
 export const FAILURE_KINDS = ['unreachable', 'platform_error', 'maintenance', 'access', 'config', 'contract'];
 
 /**
@@ -46,7 +49,11 @@ export async function fetchHealth(manifest, fetchImpl = fetch, env = process.env
 
   let doc;
   try {
-    doc = await response.json();
+    const text = await response.text();
+    if (text.length > MAX_BODY_CHARS) {
+      return { reachable: false, kind: 'contract', reason: `response body larger than ${MAX_BODY_CHARS} characters` };
+    }
+    doc = JSON.parse(text);
   } catch {
     return { reachable: false, kind: 'contract', reason: 'response body was not JSON' };
   }

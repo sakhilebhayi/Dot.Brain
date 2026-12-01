@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runPoll } from '../src/guardian.js';
 import { applyPolicy, earnedBoost, effectiveLevel, globToRegExp, loadPolicy, protectedPathsTouched } from '../src/policy.js';
-import { recordVerifiedFix } from '../src/store.js';
+import { recordVerifiedFix, setStateCreatedAt } from '../src/store.js';
 import { fakeFetch, fakeRun, healthDoc, jsonResponse, manifest, noSleep, tempStore } from './helpers.js';
 
 test('the kill switch reads off/empty as run, observe as observe, and anything else as stop', () => {
@@ -50,8 +50,9 @@ test('earned confidence comes only from verified fixes', () => {
   assert.equal(earnedBoost([{ ok: true }, { ok: false }, { ok: false }]).boost, 0);
 });
 
-function scene({ env, autonomy = 3 }) {
+function scene({ env, autonomy = 3, fresh = false }) {
   const store = tempStore();
+  if (!fresh) setStateCreatedAt(store, '2026-01-01T00:00:00Z');
   for (let i = 0; i < 3; i += 1) recordVerifiedFix(store, { platform: 'dot-mines', signature: 'dot-mines:integration_sync:critical', ok: true });
   const fetchImpl = fakeFetch({ 'https://mines.test/guardian/health': () => jsonResponse(healthDoc({ integration_sync: { status: 'critical' } })) });
   const run = fakeRun([{ match: (cmd, args) => cmd === 'gh' && args[0] === 'issue' && args[1] === 'list', stdout: '[]' }]);
@@ -100,4 +101,11 @@ test('guardian-cron.yml passes both owner switches to the poll step', async () =
   const yml = readFileSync(new URL('../../../.github/workflows/guardian-cron.yml', import.meta.url), 'utf8');
   assert.match(yml, /GUARDIAN_KILL_SWITCH: \$\{\{ vars\.GUARDIAN_KILL_SWITCH \}\}/);
   assert.match(yml, /GUARDIAN_AUTONOMY_ALLOW: \$\{\{ vars\.GUARDIAN_AUTONOMY_ALLOW \}\}/);
+});
+
+test('a store with no proven continuity (new or a lost cache) never acts autonomously (EA-4, O-02)', async () => {
+  const s = scene({ env: { GUARDIAN_AUTONOMY_ALLOW: 'dot-mines:3' }, fresh: true });
+  const summary = await s.poll();
+  assert.equal(summary[0].actions[0].action, 'recommend');
+  assert.equal(s.run.find('workflow run').length, 0);
 });
