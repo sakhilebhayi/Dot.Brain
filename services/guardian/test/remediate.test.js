@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { execute, rollback } from '../src/remediate.js';
 import { getIncident, insertIncident, lastDeployment, recordDeployment } from '../src/store.js';
 import { fakeRun, manifest, tempStore } from './helpers.js';
+import { loadPolicy } from '../src/policy.js';
+
+const GRANTED = loadPolicy({ GUARDIAN_AUTONOMY_ALLOW: 'dot-mines:3' });
 
 function seedIncident(store, overrides = {}) {
   return insertIncident(store, {
@@ -33,6 +36,7 @@ test('workflow runbook triggers the platform deploy workflow with confirm inputs
     manifest: manifest(),
     store,
     run,
+    policy: GRANTED,
   });
 
   assert.equal(result.deployed, true);
@@ -66,6 +70,7 @@ test('revert_pr runbook clones, reverts, pushes, opens a PR, waits for CI, merge
     manifest: manifest(),
     store,
     run,
+    policy: GRANTED,
   });
 
   assert.equal(result.pr_url, 'https://github.com/x/pull/9');
@@ -99,6 +104,7 @@ test('revert_pr never merges when CI checks fail', async () => {
     manifest: manifest(),
     store,
     run,
+    policy: GRANTED,
   }), /checks failed/);
 
   assert.equal(run.find('pr merge').length, 0, 'must not merge on red CI');
@@ -119,6 +125,7 @@ test('rollback is a no-op when the last remediation shipped no code change', asy
     manifest: manifest(),
     store,
     run,
+    policy: GRANTED,
   });
 
   assert.equal(result.rolledBack, false);
@@ -137,8 +144,47 @@ test('execute refuses an advisory runbook outright', async () => {
       manifest: manifest(),
       store,
       run,
+      policy: GRANTED,
     }),
     /advice, not an automated action/i,
   );
   assert.equal(run.calls.length, 0);
+});
+
+test('execute refuses without an owner grant, without a policy, or with the kill switch on (EA-2)', async () => {
+  const redeploy = decisionFor({ key: 'redeploy', kind: 'workflow', risk: 0.2, description: '' });
+  for (const [policy, pattern] of [
+    [undefined, /no policy/],
+    [loadPolicy({}), /owner grant required/],
+    [loadPolicy({ GUARDIAN_AUTONOMY_ALLOW: 'dot-farms:3' }), /owner grant required/],
+    [loadPolicy({ GUARDIAN_AUTONOMY_ALLOW: 'dot-mines:3', GUARDIAN_KILL_SWITCH: 'observe' }), /kill switch/],
+  ]) {
+    const store = tempStore();
+    const run = fakeRun();
+    await assert.rejects(execute({ incident: seedIncident(store), decision: redeploy, manifest: manifest(), store, run, policy }), pattern);
+    assert.equal(run.calls.length, 0, 'nothing reached GitHub');
+    assert.equal(getIncident(store, 'grd-dot-mines-20260825-0001').attempts, 0, 'no attempt was counted');
+  }
+});
+
+test('a revert touching a protected area is opened for a human and never merged (EA-2, S-04)', async () => {
+  const store = tempStore();
+  const incident = seedIncident(store, { check_key: 'error_rate' });
+  const run = fakeRun([
+    { match: (cmd, args) => cmd === 'git' && args.includes('diff'), stdout: 'app/Models/Machine.php\ndatabase/migrations/2026_12_01_add_col.php\n' },
+    { match: (cmd, args) => cmd === 'gh' && args[0] === 'pr' && args[1] === 'create', stdout: 'https://github.com/x/pull/10\n' },
+  ]);
+  const result = await execute({
+    incident,
+    decision: decisionFor({ key: 'rollback_last_deploy', kind: 'revert_pr', risk: 0.5, description: '' }),
+    manifest: manifest({ protected_areas: ['database/migrations/**'] }),
+    store,
+    run,
+    policy: GRANTED,
+  });
+  assert.equal(result.deployed, false);
+  assert.deepEqual(result.protected_paths, ['database/migrations/2026_12_01_add_col.php']);
+  assert.equal(run.find('pr merge').length, 0);
+  assert.equal(run.find('workflow run').length, 0);
+  assert.equal(run.find('pr checks').length, 0);
 });

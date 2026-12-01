@@ -1,4 +1,5 @@
 import { forCheck } from './runbooks.js';
+import { earnedBoost } from './policy.js';
 
 /**
  * The guardian decision engine -- a PURE function so every rule branch is
@@ -12,12 +13,14 @@ import { forCheck } from './runbooks.js';
  *   escalate        -- stop and demand a human (breaker open, attempts
  *                      exhausted, or infrastructure down)
  *
- * Confidence comes from Dot.Memory recall (has this signature been fixed
- * before, and did the fix stick?); risk comes from the runbook itself.
+ * Confidence is earned from the guardian's OWN verified fixes for this
+ * signature (local store); Dot.Memory recall can only subtract (prior
+ * rollbacks). Risk comes from the runbook itself. The autonomy level seen
+ * here is already clamped by policy.js (owner grant + kill switch).
  * Autonomous action requires level >= 3 AND confidence >= 0.6 AND
  * risk <= 0.4 AND the deploy budget not exhausted.
  */
-export function evaluate({ incident, manifest, recall = { matches: 0 }, breakerOpen = false, deploysLast6h = 0, acknowledgement = null }) {
+export function evaluate({ incident, manifest, recall = { matches: 0 }, breakerOpen = false, deploysLast6h = 0, acknowledgement = null, verified = [] }) {
   const reasons = [];
   const runbook = forCheck(incident.check_key);
 
@@ -61,13 +64,11 @@ export function evaluate({ incident, manifest, recall = { matches: 0 }, breakerO
   let confidence = 0.5;
   reasons.push('base confidence 0.5 (matched runbook)');
 
-  if (recall.matches >= 2 && (recall.success_rate ?? 0) >= 0.8) {
-    confidence += 0.3;
-    reasons.push(`recall: ${recall.matches} prior matches with success rate ${recall.success_rate} (+0.3)`);
-  } else if (recall.matches >= 1 && (recall.success_rate ?? 0) >= 0.5) {
-    confidence += 0.1;
-    reasons.push(`recall: ${recall.matches} prior matches with success rate ${recall.success_rate} (+0.1)`);
-  }
+  // Earned, not reported (EA-2, S-03): only the guardian's own verified
+  // outcomes raise confidence. Dot.Memory's recall can only lower it.
+  const earned = earnedBoost(verified);
+  confidence += earned.boost;
+  reasons.push(earned.reason);
 
   if ((recall.rolled_back ?? 0) > 0) {
     confidence -= 0.2;

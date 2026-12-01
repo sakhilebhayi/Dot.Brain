@@ -57,6 +57,14 @@ CREATE TABLE IF NOT EXISTS escalations (
   issue_url TEXT,
   raised_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS verified_fixes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  platform TEXT NOT NULL,
+  signature TEXT NOT NULL,
+  incident_uid TEXT,
+  ok INTEGER NOT NULL,
+  at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS issue_attempts (
   incident_uid TEXT PRIMARY KEY,
   attempts INTEGER NOT NULL DEFAULT 0,
@@ -362,4 +370,16 @@ export function recordReachability(store, platform, { ok, kind = null, at = new 
 export function reachabilityFor(store, platform) {
   return store.prepare('SELECT * FROM reachability WHERE platform = ?').get(platform)
     ?? { platform, consecutive_failures: 0, first_failure_at: null, last_kind: null, last_seen_at: null };
+}
+
+/** One post-deploy verification of the guardian's own fix: the only source of earned confidence. */
+export function recordVerifiedFix(store, { platform, signature, incident_uid = null, ok }, now = new Date()) {
+  store.prepare('INSERT INTO verified_fixes (platform, signature, incident_uid, ok, at) VALUES (?, ?, ?, ?, ?)')
+    .run(platform, signature, incident_uid, ok ? 1 : 0, now.toISOString());
+}
+
+export function verifiedFixesFor(store, platform, signature) {
+  return store.prepare('SELECT ok, at FROM verified_fixes WHERE platform = ? AND signature = ? ORDER BY id DESC LIMIT 20')
+    .all(platform, signature)
+    .map((row) => ({ ok: row.ok === 1, at: row.at }));
 }

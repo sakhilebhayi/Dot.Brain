@@ -43,5 +43,14 @@
 /services/brand-engine/skill/ @sakhilebhayi
 /services/brand-engine/ci/ @sakhilebhayi
 /.github/workflows/brand-assess.yml @sakhilebhayi
+# The guardian acts on production platforms (EA-2): its decision and safety code, its manifests
+# (autonomy levels, acknowledgements, protected areas) and the workflows that run it or hold its
+# credentials are reviewed by the owner.
+/services/guardian/ @sakhilebhayi
+/services/guardian-trigger/ @sakhilebhayi
+/services/intelligence/ @sakhilebhayi
+/platforms/guardian/ @sakhilebhayi
+/platforms/collector/ @sakhilebhayi
+/.github/workflows/ @sakhilebhayi
 # This file decides who reviews all of the above.
 /.github/CODEOWNERS @sakhilebhayi
