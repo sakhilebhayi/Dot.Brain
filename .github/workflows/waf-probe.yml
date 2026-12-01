@@ -33,9 +33,11 @@ jobs:
       matrix: ${{ steps.build.outputs.matrix }}
     steps:
       - id: build
+        env:
+          SAMPLES: ${{ inputs.samples }}
         run: |
           set -euo pipefail
-          n='${{ inputs.samples }}'
+          n="$SAMPLES"
           case "$n" in ''|*[!0-9]*) echo "samples must be an integer" >&2; exit 1;; esac
           if [ "$n" -lt 1 ] || [ "$n" -gt 100 ]; then
             echo "samples must be between 1 and 100" >&2; exit 1
@@ -72,7 +74,7 @@ jobs:
           done
           echo "sample ${{ matrix.sample }} from ${src}:"
           cut -d, -f3 "$out" | sort | uniq -c
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: probe-${{ matrix.sample }}
           path: result-${{ matrix.sample }}.csv
@@ -83,7 +85,7 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with: { path: results, pattern: 'probe-*', merge-multiple: true }
       - run: |
           set -euo pipefail
