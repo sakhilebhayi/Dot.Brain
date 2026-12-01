@@ -196,3 +196,16 @@ export function publicSummary(summary) {
   lines.push(`total: ${summary.length} platform(s), ${active} active incident(s)`);
   return lines.join('\n');
 }
+
+/**
+ * Sev1 escalations this poll raised for the FIRST time (EA-5, N-01). The CLI
+ * fails the run for these, and GitHub emails a failed run to whoever
+ * triggered it: the Worker dispatches with the owner's token, so the owner
+ * gets an email. Issues alone reach nobody: they are opened with the owner's
+ * own token, and GitHub does not notify you of your own actions.
+ */
+export function newSev1Escalations(summary) {
+  return summary.flatMap((p) => (p.actions ?? [])
+    .filter((a) => a.action === 'escalate' && a.severity === 'sev1' && a.issue && a.issue !== 'already-open')
+    .map((a) => ({ platform: p.platform, incident_uid: a.incident_uid, issue: a.issue })));
+}

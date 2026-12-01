@@ -7,7 +7,7 @@ import { loadManifests } from './registry.js';
 import { openStore, listIncidents, listEscalations, breakerFor, resetBreaker } from './store.js';
 import { runPoll } from './guardian.js';
 import { memoryConfig, flush } from './memory-client.js';
-import { writeReport, summarize, publicSummary } from './report.js';
+import { writeReport, summarize, publicSummary, newSev1Escalations } from './report.js';
 import { planBacklogCleanup } from './issues.js';
 import { appendFileSync } from 'node:fs';
 
@@ -28,6 +28,7 @@ function usage() {
 
 Commands:
   poll [--platform <name>]   One detect/decide/act cycle for all (or one) platform(s)
+                             exit 0 quiet, 1 incidents active, 3 a NEW sev1 was escalated, 2+ crash
   watch                      Poll forever, each platform on its own poll_interval_s
   status                     Platform health-at-a-glance from the local store
   incidents [--platform p]   List incidents in the local store
@@ -80,6 +81,13 @@ async function main() {
     // A glanceable status per poll on the run page (EA-4, U-02); counts only.
     if (publicLog && process.env.GITHUB_STEP_SUMMARY) {
       appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Guardian poll\n\n\`\`\`\n${publicSummary(summary)}\n\`\`\`\n`);
+    }
+    // Exit 3: a NEW sev1 was escalated this poll. The workflow fails the run
+    // on it (once per incident), which is what emails the owner (EA-5).
+    const sev1 = newSev1Escalations(summary);
+    if (sev1.length > 0) {
+      console.error(`SEV1: ${sev1.length} new sev1 escalation(s) on ${[...new Set(sev1.map((e) => e.platform))].join(', ')} -- see the guardian issue(s) on those repositories.`);
+      return 3;
     }
     const anyActive = summary.some((platform) => platform.opened + platform.ongoing > 0 || !platform.reachable);
     return anyActive ? 1 : 0;

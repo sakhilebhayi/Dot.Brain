@@ -115,3 +115,26 @@ test('the public poll summary carries counts, never check names, incident ids or
   assert.match(text, /total: 2 platform\(s\), 3 active incident\(s\)/);
   for (const leak of ['grd-', 'github.com', 'boom', 'recommend']) assert.ok(!text.includes(leak), leak);
 });
+
+test('only a NEW sev1 escalation fails the run (EA-5, N-01)', async () => {
+  const { newSev1Escalations } = await import('../src/report.js');
+  const found = newSev1Escalations([
+    { platform: 'dot-docs', actions: [
+      { incident_uid: 'a', action: 'escalate', severity: 'sev1', issue: 'https://github.com/x/issues/1' },
+      { incident_uid: 'b', action: 'escalate', severity: 'sev1', issue: 'already-open' },
+      { incident_uid: 'c', action: 'escalate', severity: 'sev2', issue: 'https://github.com/x/issues/2' },
+      { incident_uid: 'd', action: 'recommend', severity: 'sev1', issue: 'https://github.com/x/issues/3' },
+      { incident_uid: 'e', action: 'escalate', severity: 'sev1', issue: null, error: 'gh failed' },
+    ] },
+  ]);
+  assert.deepEqual(found.map((e) => e.incident_uid), ['a']);
+});
+
+test('guardian-cron.yml turns exit 3 into a failed run and the heartbeat workflow exists', async () => {
+  const { readFileSync } = await import('node:fs');
+  const cron = readFileSync(new URL('../../../.github/workflows/guardian-cron.yml', import.meta.url), 'utf8');
+  assert.match(cron, /"\$rc" -eq 3[\s\S]*?exit 3/);
+  const beat = readFileSync(new URL('../../../.github/workflows/guardian-heartbeat.yml', import.meta.url), 'utf8');
+  assert.match(beat, /workflow_dispatch/);
+  assert.match(beat, /MAX_AGE_MIN/);
+});

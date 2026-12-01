@@ -94,6 +94,13 @@ jobs:
           set -e
           if [ "$rc" -eq 1 ]; then
             echo "::warning::guardian found active incidents (see log above)."
+          elif [ "$rc" -eq 3 ]; then
+            # A NEW sev1 escalation. Failing the run is the alarm: GitHub
+            # emails a failed run to whoever triggered it, which is the owner
+            # (the Worker dispatches with the owner's token). Once per
+            # incident: the next poll finds the issue already open (EA-5).
+            echo "::error::SEV1 escalated by the guardian -- a platform or its database is down. See the guardian issue on that platform's repository."
+            exit 3
           elif [ "$rc" -ge 2 ]; then
             echo "::error::guardian poll crashed with exit $rc."
             exit "$rc"

@@ -173,7 +173,7 @@ export async function runPoll({
         acted = { error: error.message };
         log(`[${manifest.platform}] action failed for ${incident.signature}: ${error.message}`);
       }
-      actions.push({ incident_uid: incident.incident_uid, action: decision.action, ...acted });
+      actions.push({ incident_uid: incident.incident_uid, action: decision.action, severity: incident.severity, ...acted });
     }
 
     summary.push({

@@ -142,12 +142,23 @@ export function newIncidentUid(platform, now = new Date()) {
   return `grd-${platform}-${stamp}-${randomBytes(2).toString('hex')}`;
 }
 
+/**
+ * Statuses that still own their check for dedupe. `escalated` is here on
+ * purpose (EA-5): an escalated incident is waiting for a human, not over.
+ * Before, the next poll that still saw the failure found no "active"
+ * incident, opened a new one and escalated it again -- one new sev1 issue
+ * per poll for as long as an outage lasted (about 78 per platform on
+ * 2026-11-23, i.e. ~6.5 hours of 5-minute polls). It now stays the same
+ * incident until the check is healthy, when reconcile resolves it.
+ */
+export const OWNING_STATUSES = [...ACTIVE_STATUSES, 'escalated'];
+
 export function activeIncidentForCheck(store, platform, checkKey) {
-  const placeholders = ACTIVE_STATUSES.map(() => '?').join(',');
+  const placeholders = OWNING_STATUSES.map(() => '?').join(',');
   return store.prepare(
     `SELECT * FROM incidents WHERE platform = ? AND check_key = ? AND status IN (${placeholders})
      ORDER BY id DESC LIMIT 1`,
-  ).get(platform, checkKey, ...ACTIVE_STATUSES) ?? null;
+  ).get(platform, checkKey, ...OWNING_STATUSES) ?? null;
 }
 
 export function insertIncident(store, { incident_uid, platform, check_key, signature, severity, detail }, now = new Date()) {
