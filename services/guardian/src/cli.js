@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { loadManifests } from './registry.js';
 import { assertTokenHosts } from './token-hosts.js';
-import { openStore, listIncidents, listEscalations, breakerFor, resetBreaker } from './store.js';
+import { CURRENT_STATUSES, openStore, listIncidents, listEscalations, breakerFor, resetBreaker } from './store.js';
 import { runPoll } from './guardian.js';
 import { memoryConfig, flush } from './memory-client.js';
 import { writeReport, summarize, publicSummary, newSev1Escalations } from './report.js';
@@ -87,7 +87,7 @@ async function main() {
     // on it (once per incident), which is what emails the owner (EA-5).
     const sev1 = newSev1Escalations(summary);
     if (sev1.length > 0) {
-      console.error(`SEV1: ${sev1.length} new sev1 escalation(s) on ${[...new Set(sev1.map((e) => e.platform))].join(', ')} -- see the guardian issue(s) on those repositories.`);
+      console.error(`SEV1: ${sev1.length} new sev1 escalation(s) on ${[...new Set(sev1.map((e) => e.platform))].join(', ')} -- see the guardian issue(s) on those repositories, or this run's log if an issue could not be opened.`);
       return 3;
     }
     const anyActive = summary.some((platform) => platform.opened + platform.ongoing > 0 || !platform.reachable);
@@ -114,11 +114,11 @@ async function main() {
   if (command === 'status') {
     const { store, manifests } = loadContext(argv);
     for (const manifest of manifests) {
-      const active = listIncidents(store, { platform: manifest.platform, statuses: ['open', 'remediating'] });
+      const active = listIncidents(store, { platform: manifest.platform, statuses: CURRENT_STATUSES });
       const breaker = breakerFor(store, manifest.platform);
       console.log(`${manifest.platform}: ${active.length} active incident(s), breaker ${breaker.state}`);
       for (const incident of active) {
-        console.log(`  - ${incident.severity} ${incident.signature} (attempts ${incident.attempts}, since ${incident.first_seen})`);
+        console.log(`  - ${incident.severity} ${incident.signature} [${incident.status}] (attempts ${incident.attempts}, since ${incident.first_seen})`);
       }
     }
     return 0;
@@ -175,14 +175,28 @@ async function main() {
     }
     console.log(`${apply ? 'Closing' : 'Would close'} ${total} duplicate issue(s) across ${plan.length} signature(s).`);
     if (!apply) return 0;
+    // Closing is a state change; a comment is content, which GitHub limits
+    // far more tightly (and the limit is shared). So duplicates are closed as
+    // "not planned" WITHOUT a comment, and each kept issue gets ONE comment
+    // listing what was closed. Stops at the first failure: re-running
+    // re-plans from what is still open, so it is resumable.
     let done = 0;
     for (const entry of plan) {
-      for (const number of entry.close) {
-        await run('gh', ['issue', 'close', String(number), '-R', entry.repo, '--reason', 'not planned',
-          '--comment', `Duplicate of #${entry.keep}: the guardian raised one issue per incident before EA-1 (Dot.Brain). Closed in the one-off clean-up; the signature continues in #${entry.keep}.`]);
-        done += 1;
-        if (done % 50 === 0) console.log(`  closed ${done}/${total}`);
-        await new Promise((r) => setTimeout(r, 1000));
+      const closed = [];
+      try {
+        for (const number of entry.close) {
+          await run('gh', ['issue', 'close', String(number), '-R', entry.repo, '--reason', 'not planned']);
+          closed.push(number);
+          done += 1;
+          if (done % 50 === 0) console.log(`  closed ${done}/${total}`);
+          await new Promise((r) => setTimeout(r, 1200));
+        }
+      } finally {
+        if (closed.length > 0) {
+          await run('gh', ['issue', 'comment', String(entry.keep), '-R', entry.repo, '--body',
+            `The one-off clean-up (Dot.Brain EA-1/EA-8) closed ${closed.length} duplicate(s) of this issue as not planned: `
+            + `${closed.map((n) => `#${n}`).join(', ')}. Before EA-1 the guardian opened one issue per incident; this issue now carries the signature \`${entry.signature}\`.`]).catch((e) => console.error(`  could not comment on #${entry.keep}: ${e.message}`));
+        }
       }
     }
     console.log(`Closed ${done}.`);

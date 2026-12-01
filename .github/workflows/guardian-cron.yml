@@ -7,11 +7,12 @@ name: Guardian Poll
 # Required repository secrets:
 #   DOT_MINES_GUARDIAN_TOKEN  bearer token for the Dot.Mines health endpoint
 #   GUARDIAN_GH_TOKEN         fine-grained PAT the guardian acts with on
-#                             enrolled platform repos (Dot.Mines: issues
-#                             read/write, actions read/write, contents
-#                             read, metadata read). The default
-#                             GITHUB_TOKEN only reaches Dot.Brain itself,
-#                             so acting on other repos needs this.
+#                             the enrolled platform repos. While every
+#                             platform is at autonomy level 2 it needs
+#                             Issues: read and write ONLY (plus metadata).
+#                             Actions/Contents write is needed only for a
+#                             platform the owner has granted level 3
+#                             (docs/ops/GUARDIAN_RUNBOOK.md section 5).
 #
 # Owner switches (repository VARIABLES, Settings > Secrets and variables >
 # Actions > Variables; only the owner can set them, and they live outside the
@@ -83,7 +84,7 @@ jobs:
           DOT_MEMORY_TOKEN: ${{ secrets.DOT_MEMORY_TOKEN }}
         run: |
           if [ -z "$GH_TOKEN" ]; then
-            echo "::warning::GUARDIAN_GH_TOKEN is not set -- skipping the poll. Create a fine-grained PAT (Dot.Mines: issues rw, actions rw, contents r) and add it as a repository secret."
+            echo "::warning::GUARDIAN_GH_TOKEN is not set -- skipping the poll. Create a fine-grained PAT with Issues: read and write on the enrolled repos and add it as a repository secret."
             exit 0
           fi
           if [ -z "$DOT_MINES_GUARDIAN_TOKEN" ]; then

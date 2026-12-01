@@ -142,7 +142,8 @@ unit-tested:
 - Autonomous action requires level ≥ 3 **and** confidence ≥ 0.6 **and**
   risk ≤ 0.4 **and** deploy budget available (`max_deploys_per_6h`).
 - Confidence starts at 0.5 and only crosses the floor with the guardian's
-  own verified history (≥ 2 verified fixes at ≥ 80% held). Prior rollbacks
+  own verified history (1 verified fix reaches the 0.6 floor; ≥ 2 at ≥ 80% held
+  give 0.8). Prior rollbacks
   recorded in Dot.Memory subtract.
 - `max_fix_attempts` (default 2) per incident; then escalate.
 - Two consecutive failed post-deploy verifications open the platform's
@@ -186,7 +187,7 @@ How incidents open, close and get raised, with the failure each rule exists for:
 - **One issue per signature, not per incident (EA-1).** Before opening an issue the guardian asks GitHub for a `[guardian]` issue with the same signature on that repo: an open one gets a short "recurred" comment, one closed within the last 24 hours is reopened and commented. Only when there is none (or the lookup fails) is a new issue opened. GitHub is asked rather than the local store because the store rides the Actions cache and can be lost. Before this, every flap opened a new issue: 2,773 were open on 2026-12-01.
 - **Resolving an incident closes its issue,** with a comment naming the incident and the time. With no local record (state lost) the open issue for the signature is found on GitHub and closed.
 - **Owner acknowledgements.** A manifest may list `acknowledged: [{ check, since, until, reason }]` for an expected failure caused by an owner decision (for example the essential-only cron order). While it runs the check is `observe`: still recorded to Dot.Memory every poll, no issue. `availability` and `database` can never be acknowledged, a sev1 always escalates, an acknowledgement needs a written reason and lasts at most 92 days, and it ends on its `until` date without anyone touching it.
-- **`node src/cli.js dedupe-backlog`** plans the one-off clean-up of duplicates raised before EA-1 (keep the oldest open issue per signature, close the rest with a pointer to it). It only prints the plan; `--apply` closes (never deletes), one call per second. Run `--apply` only on the owner's word.
+- **`node src/cli.js dedupe-backlog`** plans the one-off clean-up of duplicates raised before EA-1 (keep the oldest open issue per signature, close the rest as not planned). It only prints the plan; `--apply` closes (never deletes), 1.2 s apart, and comments once on each kept issue with the list it closed. Run `--apply` only on the owner's word.
 - **`.github/workflows/token-check.yml`** (daily) asks GitHub whether `GUARDIAN_GH_TOKEN` is valid, when it expires, and whether it can read issues in every enrolled repository. It fails the run (GitHub emails it) when the token is rejected or expires within 7 days, and warns at 14 days or when an enrolled repository is out of reach. GitHub reports no expiry for classic tokens; the check says so.
 
 ## Security posture

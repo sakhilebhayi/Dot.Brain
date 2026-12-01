@@ -13,6 +13,7 @@ import {
   clearIssueFailure,
   deploymentsSince,
   hasEscalation,
+  hasHumanEscalation,
   issueUrlsForIncident,
   issueRetryDelayMs,
   issueRetryWaitMs,
@@ -21,6 +22,7 @@ import {
   setIncidentStatus,
   touchIncident,
   recordReachability,
+  reachabilityFor,
   recordVerifiedFix,
   verifiedFixesFor,
   stateCreatedAt,
@@ -78,6 +80,7 @@ export async function runPoll({
 
   const bornAt = Date.parse(stateCreatedAt(store) ?? now().toISOString());
   const stateIsNew = now().getTime() - bornAt < STATE_CONTINUITY_MS;
+  policy.stateProven = !stateIsNew;
 
   for (const declared of manifests) {
     const manifest = applyPolicy(declared, policy);
@@ -89,6 +92,10 @@ export async function runPoll({
     const health = await fetchHealth(manifest, fetchImpl, env);
     // Record the outcome BEFORE reconciling: the streak that gates an
   // availability incident has to include the poll being reconciled.
+  // When this platform was last polled, read BEFORE this poll is recorded:
+  // an escalated incident is over only if a poll ran after it was last seen
+  // failing (EA-8), however far apart the polls are.
+  const previousPollAt = reachabilityFor(store, manifest.platform).last_seen_at;
   const reachability = recordReachability(store, manifest.platform, {
     ok: health.reachable,
     kind: health.reachable ? null : (health.kind ?? 'unreachable'),
@@ -99,6 +106,7 @@ export async function runPoll({
     failureStreak: reachability.streak,
     failureElapsedMs: reachability.elapsedMs,
     availabilityWindowMs: (manifest.availability_window_s ?? 600) * 1000,
+    previousPollAt,
   });
     const actions = [];
 
@@ -134,7 +142,7 @@ export async function runPoll({
         recall,
         breakerOpen: breakerFor(store, manifest.platform).state === 'open',
         deploysLast6h: deploymentsSince(store, manifest.platform, sinceIso).length,
-        acknowledgement: acknowledgementFor(manifest, incident.check_key, now()),
+        acknowledgement: acknowledgementFor(manifest, incident.check_key, now(), incident.severity),
         verified: verifiedFixesFor(store, manifest.platform, incident.signature),
       });
       let decision = policy.mode === 'observe'
@@ -221,7 +229,7 @@ async function act({ incident, decision, recall, manifest, store, memoryCfg, fet
   }
 
   if (decision.action === 'escalate') {
-    if (hasEscalation(store, incident.incident_uid)) {
+    if (hasHumanEscalation(store, incident.incident_uid)) {
       return { issue: 'already-open' };
     }
     const issueUrl = await escalation.raise({

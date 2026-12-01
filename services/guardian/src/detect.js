@@ -1,5 +1,6 @@
 import {
   activeIncidentForCheck,
+  owningIncidentsForCheck,
   insertIncident,
   newIncidentUid,
   setIncidentStatus,
@@ -17,6 +18,21 @@ import { normalizeChecks, SYNTHETIC_CHECK_KEYS } from './health.js';
  * DID answer, which is the opposite of an outage.
  */
 const INFRASTRUCTURE_CHECKS = ['availability', 'database'];
+
+/**
+ * An escalated incident is over when a poll has run SINCE it was last seen
+ * failing -- i.e. the previous poll saw the check not failing -- even if no
+ * healthy poll closed it (EA-8). Without this, escalated rows left by the
+ * pre-EA-5 flood would absorb a NEW outage of the same check ("already open",
+ * no alarm). Tied to polls, not to the clock: a continuing outage polled
+ * hours apart (Worker dead, throttled schedule) stays ONE incident and one
+ * alarm. It is marked `superseded` (quietly: its issue is left alone, the new
+ * incident reuses it) and a new incident opens.
+ */
+export function isStaleEscalation(incident, previousPollAt) {
+  if (!incident || incident.status !== 'escalated' || !previousPollAt) return false;
+  return Date.parse(incident.last_seen) < Date.parse(previousPollAt);
+}
 
 export function severityFor(checkKey, status) {
   if (status === 'critical') {
@@ -36,6 +52,19 @@ export function severityFor(checkKey, status) {
  *
  * Returns { opened, ongoing, resolved } of incident rows.
  */
+/**
+ * A recovered check: the newest owning incident is resolved (and its issue
+ * closed by the caller); any older owners -- strays from the pre-EA-5 flood
+ * -- are marked `superseded` quietly, in one go, so they can neither linger
+ * and hide a new outage nor trigger a burst of issue closes. Their issues
+ * stay for the owner-approved backlog clean-up (EA-8).
+ */
+function resolveOwners(store, platform, checkKey, resolved, now) {
+  const [newest, ...older] = owningIncidentsForCheck(store, platform, checkKey);
+  if (newest) resolved.push(setIncidentStatus(store, newest.incident_uid, 'resolved', now));
+  for (const stray of older) setIncidentStatus(store, stray.incident_uid, 'superseded', now);
+}
+
 export function reconcile(store, manifest, healthResult, now = new Date(), options = {}) {
   const checks = normalizeChecks(healthResult, options);
   const opened = [];
@@ -43,9 +72,15 @@ export function reconcile(store, manifest, healthResult, now = new Date(), optio
   const resolved = [];
 
   for (const [checkKey, check] of Object.entries(checks)) {
-    const active = activeIncidentForCheck(store, manifest.platform, checkKey);
+    let active = activeIncidentForCheck(store, manifest.platform, checkKey);
 
     if (check.status === 'critical' || check.status === 'warning') {
+      if (isStaleEscalation(active, options.previousPollAt)) {
+        for (const stale of owningIncidentsForCheck(store, manifest.platform, checkKey)) {
+          setIncidentStatus(store, stale.incident_uid, 'superseded', now);
+        }
+        active = null;
+      }
       const severity = severityFor(checkKey, check.status);
       if (active) {
         const worse = severity < active.severity; // 'sev1' < 'sev2' lexicographically
@@ -66,8 +101,8 @@ export function reconcile(store, manifest, healthResult, now = new Date(), optio
       continue;
     }
 
-    if (check.status === 'healthy' && active) {
-      resolved.push(setIncidentStatus(store, active.incident_uid, 'resolved', now));
+    if (check.status === 'healthy') {
+      resolveOwners(store, manifest.platform, checkKey, resolved, now);
     }
   }
 
@@ -81,10 +116,7 @@ export function reconcile(store, manifest, healthResult, now = new Date(), optio
   if (healthResult.reachable) {
     for (const checkKey of SYNTHETIC_CHECK_KEYS) {
       if (checkKey in checks) continue; // a platform check that happens to share the name was handled above
-      const active = activeIncidentForCheck(store, manifest.platform, checkKey);
-      if (active) {
-        resolved.push(setIncidentStatus(store, active.incident_uid, 'resolved', now));
-      }
+      resolveOwners(store, manifest.platform, checkKey, resolved, now);
     }
   }
 

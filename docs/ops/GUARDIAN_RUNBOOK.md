@@ -26,13 +26,19 @@ gh variable delete GUARDIAN_KILL_SWITCH -R sakhilebhayi/Dot.Brain              #
 ```
 
 Takes effect at the next poll (at most 5 minutes). Any value other than empty, `off`, `run` or
-`observe` is read as `stop`. Belt and braces, if the code itself is in doubt:
+`observe` is read as `stop`. The switch is read once at the start of each poll: a poll already
+running (at most 15 minutes) finishes under the old setting.
+
+**Both `observe` and `stop` silence sev1 alarms too** (no issue, no failed run, no email). Use them
+when the guardian itself is the problem, and watch the platforms another way while they are set. Belt and braces, if the code itself is in doubt:
 
 ```bash
 gh workflow disable guardian-cron.yml -R sakhilebhayi/Dot.Brain   # also stops the schedule fallback
 ```
 
-The Worker keeps dispatching into a disabled workflow (GitHub rejects it; harmless). To stop it
+The Worker keeps dispatching into a disabled workflow (GitHub rejects it; harmless), and
+`guardian-heartbeat.yml` fails every hour while it is disabled (that is its job); disable the
+heartbeat too, or expect those emails. To stop it
 too, remove its cron trigger in the Cloudflare dashboard (Workers > dot-guardian-trigger >
 Settings > Triggers).
 
@@ -49,10 +55,16 @@ Raising a platform to 3 is the owner's decision and takes all of:
 3. `gh variable set GUARDIAN_AUTONOMY_ALLOW -R sakhilebhayi/Dot.Brain --body dot-mines:3`;
 4. a GUARDIAN_GH_TOKEN that can dispatch `deploy.yml` on that repo (see §5).
 
-Even then the guardian waits for 24 h of continuous state and for its own verified history
-(two verified fixes for the same signature) before it acts alone.
+Even then the guardian waits for 24 h of continuous state, and acts alone only once it has its own
+verified history for that signature: one verified fix lifts confidence to the 0.6 floor, two or more
+at 80 % held to 0.8. Memory's history never raises it. Consequence to know: a platform with no
+guardian-verified fix yet stays at recommend even with the grant, because only the guardian's own
+autonomous fixes count. Bootstrapping that history is a decision for the owner when a level is raised.
 
 ## 4. A sev1 email arrived
+
+(A sev1 is also emailed when its issue could NOT be opened, every poll until it can: then read the
+failed run's log for the platform.)
 
 The failed "Guardian Poll" run names the platform. Open the `[guardian] sev1 …` issue on that
 platform's repository: it holds the decision, the reasons and the health excerpt. The guardian
@@ -81,14 +93,18 @@ platform's manifest:
                    "reason": "Owner order 2026-11-27: essential-only cron skips memory:flush." }]
 ```
 
-The check is then observed and recorded, with no issue, until `until` (inclusive). At most 92
-days; `availability` and `database` can never be acknowledged; a sev1 always escalates. When the
-pause ends, delete the entry (or let it expire).
+The check is then observed and recorded, with no issue, until `until` (inclusive). It covers
+**warnings only**; add `"max_status": "critical"` when the expected failure is itself critical
+(a critical with any other check stays raised). At most 92 days. `availability`, `database` and the
+fetch-failure checks (`access`, `maintenance`, `contract`, `config`) can never be acknowledged; a
+sev1 always escalates (unless the kill switch is set to observe or stop). **When the pause ends, delete the entry**: until then a real failure of
+that check, from any cause, stays quiet.
 
 ## 7. Rolling back a bad Dot.Brain change
 
 A merge to `main` is live at the next poll. To undo one: `git revert <sha>` on a branch, PR, merge
-on green. While that runs, set the kill switch to `observe`.
+on green. Only if the bad change makes the guardian act wrongly, set the kill switch to `observe`
+meanwhile, remembering that it also silences sev1 alarms (section 2).
 
 ## 8. The issue backlog
 
@@ -98,8 +114,10 @@ Before EA-1 the guardian opened one issue per incident. To plan the clean-up (pr
 cd services/guardian && node src/cli.js dedupe-backlog
 ```
 
-`--apply` closes the duplicates (never deletes), keeping the oldest open issue per signature, one
-call per second. Run it only on the owner's word.
+`--apply` closes the duplicates as "not planned" (never deletes), keeping the oldest open issue per
+signature, and comments once on each kept issue with the list it closed. Closes are paced at 1.2 s and
+carry no comment each (GitHub limits comments much more tightly). It stops at the first error;
+re-running re-plans from what is still open. Run it only on the owner's word.
 
 ## 9. Redeploying the Worker
 

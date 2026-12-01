@@ -66,6 +66,15 @@ function validateAcknowledgements(raw) {
     if (['availability', 'database'].includes(ack.check)) {
       throw new Error(`Manifest for "${raw.platform}": ${ack.check} can never be acknowledged (an outage is never expected).`);
     }
+    // The synthetic fetch-failure checks say something about reaching the
+    // platform at all (a revoked token, a wrong URL, a broken contract):
+    // never expected, never acknowledged (EA-8).
+    if (['access', 'maintenance', 'contract', 'config'].includes(ack.check)) {
+      throw new Error(`Manifest for "${raw.platform}": ${ack.check} is a fetch-failure check and can never be acknowledged.`);
+    }
+    if (ack.max_status !== undefined && !['warning', 'critical'].includes(ack.max_status)) {
+      throw new Error(`Manifest for "${raw.platform}": acknowledgement of ${ack.check} has max_status "${ack.max_status}" (warning or critical).`);
+    }
     if (typeof ack.reason !== 'string' || ack.reason.trim().length < 10) {
       throw new Error(`Manifest for "${raw.platform}": acknowledgement of ${ack.check} needs a reason.`);
     }
@@ -80,10 +89,18 @@ function validateAcknowledgements(raw) {
   }
 }
 
-/** The acknowledgement covering this check right now, or null. `until` is inclusive (end of that UTC day). */
-export function acknowledgementFor(manifest, checkKey, now = new Date()) {
+/**
+ * The acknowledgement covering this check right now, or null. `until` is
+ * inclusive (end of that UTC day). An acknowledgement covers WARNINGS only
+ * unless it says `max_status: "critical"` (EA-8): the expected failure is
+ * usually a warning, and a critical with an unrelated cause must not hide
+ * behind it. Severity sev3 = warning, sev2 = critical (sev1 is never covered).
+ */
+export function acknowledgementFor(manifest, checkKey, now = new Date(), severity = 'sev3') {
   for (const ack of manifest.acknowledged ?? []) {
     if (ack.check !== checkKey) continue;
+    if (severity === 'sev1') continue;
+    if (severity !== 'sev3' && ack.max_status !== 'critical') continue;
     const start = Date.parse(`${ack.since}T00:00:00Z`);
     const end = Date.parse(`${ack.until}T23:59:59Z`);
     if (now.getTime() >= start && now.getTime() <= end) {

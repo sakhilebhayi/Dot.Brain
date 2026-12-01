@@ -72,6 +72,12 @@ export function assertMayAct(manifest, policy) {
   if (policy.mode !== 'run') {
     throw new Error(`refusing autonomous action: kill switch is "${policy.mode}"`);
   }
+  // The 24 h continuity gate lives here too (EA-8), so no future caller of
+  // execute() can skip it: the poll sets stateProven only for a store that
+  // has lived 24 h.
+  if (policy.stateProven !== true) {
+    throw new Error('refusing autonomous action: guardian state has no proven continuity (stateProven is not set)');
+  }
   if (effectiveLevel(manifest, policy) < 3) {
     throw new Error(`refusing autonomous action on ${manifest.platform}: effective autonomy level ${effectiveLevel(manifest, policy)} (owner grant required)`);
   }

@@ -1,6 +1,6 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { listEscalations, listIncidents } from './store.js';
+import { CURRENT_STATUSES, listEscalations, listIncidents } from './store.js';
 
 /**
  * Aggregate guardian state into the dashboard's numbers.
@@ -11,7 +11,7 @@ export function summarize(store, now = new Date()) {
   const deployments = store.prepare('SELECT * FROM deployments ORDER BY id DESC').all();
   const breakers = store.prepare('SELECT * FROM breaker').all();
 
-  const active = incidents.filter((incident) => ['open', 'remediating'].includes(incident.status));
+  const active = incidents.filter((incident) => CURRENT_STATUSES.includes(incident.status)); // escalated counts: it is waiting for a human (EA-8)
   const resolved = incidents.filter((incident) => incident.status === 'resolved');
   const autoFixed = resolved.filter((incident) => incident.attempts > 0);
   const attempted = incidents.filter((incident) => incident.attempts > 0);
@@ -206,6 +206,9 @@ export function publicSummary(summary) {
  */
 export function newSev1Escalations(summary) {
   return summary.flatMap((p) => (p.actions ?? [])
-    .filter((a) => a.action === 'escalate' && a.severity === 'sev1' && a.issue && a.issue !== 'already-open')
+    // A sev1 whose issue could NOT be opened (token expired, API down) alarms
+    // too, every poll until it succeeds: the email must not depend on the
+    // issue it is about (EA-8).
+    .filter((a) => a.action === 'escalate' && a.severity === 'sev1' && ((a.issue && a.issue !== 'already-open') || a.error))
     .map((a) => ({ platform: p.platform, incident_uid: a.incident_uid, issue: a.issue })));
 }
