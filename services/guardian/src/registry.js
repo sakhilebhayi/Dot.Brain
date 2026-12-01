@@ -30,6 +30,7 @@ export function validateManifest(raw) {
   if (typeof raw.deploy.workflow !== 'string' || raw.deploy.workflow === '') {
     throw new Error(`Manifest for "${raw.platform}" must declare deploy.workflow.`);
   }
+  validateAcknowledgements(raw);
   return {
     ...DEFAULTS,
     ...raw,
@@ -48,4 +49,46 @@ export function loadManifests(dir) {
       throw new Error(`${name}: ${error.message}`);
     }
   });
+}
+
+/** The longest an acknowledgement may run: a pause must be looked at again. */
+export const MAX_ACK_DAYS = 92;
+
+function validateAcknowledgements(raw) {
+  if (raw.acknowledged === undefined) return;
+  if (!Array.isArray(raw.acknowledged)) {
+    throw new Error(`Manifest for "${raw.platform}": acknowledged must be an array.`);
+  }
+  for (const ack of raw.acknowledged) {
+    if (typeof ack?.check !== 'string' || ack.check === '') {
+      throw new Error(`Manifest for "${raw.platform}": every acknowledgement needs a check.`);
+    }
+    if (['availability', 'database'].includes(ack.check)) {
+      throw new Error(`Manifest for "${raw.platform}": ${ack.check} can never be acknowledged (an outage is never expected).`);
+    }
+    if (typeof ack.reason !== 'string' || ack.reason.trim().length < 10) {
+      throw new Error(`Manifest for "${raw.platform}": acknowledgement of ${ack.check} needs a reason.`);
+    }
+    const since = Date.parse(ack.since);
+    const until = Date.parse(ack.until);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(ack.since)) || !/^\d{4}-\d{2}-\d{2}$/.test(String(ack.until)) || Number.isNaN(since) || Number.isNaN(until)) {
+      throw new Error(`Manifest for "${raw.platform}": acknowledgement of ${ack.check} needs since and until as YYYY-MM-DD.`);
+    }
+    if (until <= since || until - since > MAX_ACK_DAYS * 24 * 60 * 60 * 1000) {
+      throw new Error(`Manifest for "${raw.platform}": acknowledgement of ${ack.check} must end after it starts and last at most ${MAX_ACK_DAYS} days.`);
+    }
+  }
+}
+
+/** The acknowledgement covering this check right now, or null. `until` is inclusive (end of that UTC day). */
+export function acknowledgementFor(manifest, checkKey, now = new Date()) {
+  for (const ack of manifest.acknowledged ?? []) {
+    if (ack.check !== checkKey) continue;
+    const start = Date.parse(`${ack.since}T00:00:00Z`);
+    const end = Date.parse(`${ack.until}T23:59:59Z`);
+    if (now.getTime() >= start && now.getTime() <= end) {
+      return ack;
+    }
+  }
+  return null;
 }

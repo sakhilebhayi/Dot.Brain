@@ -8,6 +8,7 @@ import { openStore, listIncidents, listEscalations, breakerFor, resetBreaker } f
 import { runPoll } from './guardian.js';
 import { memoryConfig, flush } from './memory-client.js';
 import { writeReport, summarize } from './report.js';
+import { planBacklogCleanup } from './issues.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -33,6 +34,8 @@ Commands:
   reset-breaker <platform>   Close an open circuit breaker (human acknowledgment)
   flush-memory               Retry queued Dot.Memory writes
   report                     Write the HTML dashboard (dashboard/index.html)
+  dedupe-backlog [--apply]   Plan (default) or apply closing duplicate [guardian] issues,
+                             keeping the oldest open issue per signature in each repo
 
 Environment:
   GUARDIAN_DB          sqlite path (default: services/guardian/data/guardian.sqlite)
@@ -131,6 +134,41 @@ async function main() {
     const result = await flush(memoryConfig(), store);
     console.log(`Flushed ${result.flushed}; ${result.remaining} remaining.`);
     return result.remaining > 0 ? 1 : 0;
+  }
+
+  if (command === 'dedupe-backlog') {
+    // One-off clean-up of the duplicates raised before EA-1. Dry run unless
+    // --apply; closes (never deletes) with a pointer to the kept issue, one
+    // call per second to stay far from GitHub's secondary rate limits.
+    const manifests = loadManifests(resolve(DEFAULT_MANIFEST_DIR));
+    const apply = argv.includes('--apply');
+    const issuesByRepo = {};
+    for (const manifest of manifests) {
+      const { stdout } = await run('gh', [
+        'issue', 'list', '-R', manifest.repo, '--state', 'open',
+        '--search', '"[guardian]" in:title', '--json', 'number,title,url', '--limit', '1000',
+      ]);
+      issuesByRepo[manifest.repo] = JSON.parse(stdout || '[]');
+    }
+    const plan = planBacklogCleanup(issuesByRepo);
+    const total = plan.reduce((n, entry) => n + entry.close.length, 0);
+    for (const entry of plan) {
+      console.log(`${entry.repo}  ${entry.signature}  keep #${entry.keep}  close ${entry.close.length}`);
+    }
+    console.log(`${apply ? 'Closing' : 'Would close'} ${total} duplicate issue(s) across ${plan.length} signature(s).`);
+    if (!apply) return 0;
+    let done = 0;
+    for (const entry of plan) {
+      for (const number of entry.close) {
+        await run('gh', ['issue', 'close', String(number), '-R', entry.repo, '--reason', 'not planned',
+          '--comment', `Duplicate of #${entry.keep}: the guardian raised one issue per incident before EA-1 (Dot.Brain). Closed in the one-off clean-up; the signature continues in #${entry.keep}.`]);
+        done += 1;
+        if (done % 50 === 0) console.log(`  closed ${done}/${total}`);
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+    }
+    console.log(`Closed ${done}.`);
+    return 0;
   }
 
   if (command === 'report') {

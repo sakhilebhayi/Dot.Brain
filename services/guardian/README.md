@@ -131,10 +131,10 @@ unit-tested:
 
 ```bash
 cd services/guardian
-npm test                      # 48 tests incl. end-to-end failure scenarios
+npm test                      # unit + end-to-end failure scenarios
 
 export DOT_MINES_GUARDIAN_TOKEN=...   # per-manifest platform token
-export DOT_MEMORY_URL=https://memory.infodot.app
+export DOT_MEMORY_URL=https://memory.infodot.co.za
 export DOT_MEMORY_TOKEN=...           # Sanctum PAT for the guardian service user
 export GH_TOKEN=...                   # least-privilege: repo + workflow on enrolled repos
 
@@ -157,6 +157,10 @@ How incidents open, close and get raised, with the failure each rule exists for:
 - **A failed health fetch is filed under a synthetic check** (`availability`, `maintenance`, `access`, `contract`). A healthy platform's own document never contains those keys, so `reconcile()` closes such an incident explicitly as soon as the platform returns a valid `dot-guardian/v1` document. Before this, they stayed open forever, in the store and in Dot.Memory (including, for `availability`, a real sev1 outage).
 - **`access` (HTTP 401/403) is held at `unknown` until it has persisted** (at least two polls and `availability_window_s`, default 10 minutes), like an outage. The shared host's edge firewall occasionally refuses a runner for one poll, for every app on the host at once (2026-10-17 06:55 UTC). A revoked token fails every poll, so it still opens after the window. `config` (no token, wrong URL) is our own fault and opens immediately.
 - **A failed advice issue is retried with a growing delay** (30 min, 1 h, 2 h, 4 h, then every 6 h), not on every poll, and the log line names the repository and the likely cause (usually `GUARDIAN_GH_TOKEN` scope). The incident is still recorded in Dot.Memory every poll. **A failed escalation is never backed off**: a human must know, so it retries and fails loudly each poll.
+- **One issue per signature, not per incident (EA-1).** Before opening an issue the guardian asks GitHub for a `[guardian]` issue with the same signature on that repo: an open one gets a short "recurred" comment, one closed within the last 24 hours is reopened and commented. Only when there is none (or the lookup fails) is a new issue opened. GitHub is asked rather than the local store because the store rides the Actions cache and can be lost. Before this, every flap opened a new issue: 2,773 were open on 2026-12-01.
+- **Resolving an incident closes its issue,** with a comment naming the incident and the time. With no local record (state lost) the open issue for the signature is found on GitHub and closed.
+- **Owner acknowledgements.** A manifest may list `acknowledged: [{ check, since, until, reason }]` for an expected failure caused by an owner decision (for example the essential-only cron order). While it runs the check is `observe`: still recorded to Dot.Memory every poll, no issue. `availability` and `database` can never be acknowledged, a sev1 always escalates, an acknowledgement needs a written reason and lasts at most 92 days, and it ends on its `until` date without anyone touching it.
+- **`node src/cli.js dedupe-backlog`** plans the one-off clean-up of duplicates raised before EA-1 (keep the oldest open issue per signature, close the rest with a pointer to it). It only prints the plan; `--apply` closes (never deletes), one call per second. Run `--apply` only on the owner's word.
 - **`.github/workflows/token-check.yml`** (daily) asks GitHub whether `GUARDIAN_GH_TOKEN` is valid, when it expires, and whether it can read issues in every enrolled repository. It fails the run (GitHub emails it) when the token is rejected or expires within 7 days, and warns at 14 days or when an enrolled repository is out of reach. GitHub reports no expiry for classic tokens; the check says so.
 
 ## Security posture

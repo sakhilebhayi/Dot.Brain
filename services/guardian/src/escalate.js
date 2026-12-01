@@ -1,26 +1,30 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { recordEscalation } from './store.js';
+import { openOrReuseIssue } from './issues.js';
 
 /**
  * Human-facing output channel: GitHub issues on the platform's own repo.
  * Used both for escalations (guardian stopped and needs a human) and for
  * recommendations (autonomy level 2, or autonomy gates not met).
  */
-export async function openGuardianIssue({ manifest, incident, run, title, body }) {
-  const dir = mkdtempSync(join(tmpdir(), 'guardian-issue-'));
-  const bodyFile = join(dir, 'body.md');
-  writeFileSync(bodyFile, body);
+/**
+ * Human-facing output channel: GitHub issues on the platform's own repo,
+ * one per signature (see issues.js). Kept as a named export for callers
+ * and tests that open an issue directly.
+ */
+export async function openGuardianIssue({ manifest, incident, run, title, body, comment, now = new Date() }) {
+  return openOrReuseIssue({ manifest, incident, run, title, body, comment, now });
+}
 
-  const result = await run('gh', [
-    'issue', 'create',
-    '-R', manifest.repo,
-    '--title', title,
-    '--body-file', bodyFile,
-  ]);
-
-  return (result.stdout ?? '').trim() || null;
+/** The short note added to an existing issue when its signature recurs. */
+export function recurrenceComment({ incident, decision, reason }) {
+  return [
+    `**Recurred** as incident \`${incident.incident_uid}\` (${incident.severity}, first seen ${incident.first_seen}).`,
+    '',
+    `Decision: **${decision.action}** (confidence ${decision.confidence}, risk ${decision.risk}).`,
+    ...(reason ? ['', `Why: ${reason}`] : []),
+    '',
+    '_Added by the Dot.Brain guardian instead of opening a duplicate issue._',
+  ].join('\n');
 }
 
 export function issueBody({ incident, decision, recall, extraLines = [] }) {
@@ -73,7 +77,8 @@ export async function raise({ store, manifest, incident, decision, recall, run, 
     recall,
     extraLines: ['', '### Why escalated', '', reason],
   });
-  const issueUrl = await openGuardianIssue({ manifest, incident, run, title, body });
+  const comment = recurrenceComment({ incident, decision, reason: `escalated: ${reason}` });
+  const issueUrl = await openGuardianIssue({ manifest, incident, run, title, body, comment, now });
   recordEscalation(store, {
     incident_uid: incident.incident_uid,
     platform: incident.platform,
@@ -100,7 +105,8 @@ export async function recommend({ store, manifest, incident, decision, recall, r
         : 'Diagnose manually; the guardian has no safe automated action for this check.',
     ],
   });
-  const issueUrl = await openGuardianIssue({ manifest, incident, run, title, body });
+  const comment = recurrenceComment({ incident, decision });
+  const issueUrl = await openGuardianIssue({ manifest, incident, run, title, body, comment, now });
   recordEscalation(store, {
     incident_uid: incident.incident_uid,
     platform: incident.platform,
