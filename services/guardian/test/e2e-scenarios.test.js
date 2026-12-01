@@ -7,6 +7,7 @@ import {
   listEscalations,
   listIncidents,
   listMemoryOutbox,
+  recordVerifiedFix,
 } from '../src/store.js';
 import { fakeFetch, fakeRun, healthDoc, jsonResponse, manifest, noSleep, tempStore } from './helpers.js';
 
@@ -14,6 +15,8 @@ const ENV = {
   TEST_GUARDIAN_TOKEN: 'tok',
   DOT_MEMORY_URL: 'https://memory.test',
   DOT_MEMORY_TOKEN: 'memtok',
+  // EA-2: level 3 needs the owner's grant as well as the manifest.
+  GUARDIAN_AUTONOMY_ALLOW: 'dot-mines:3',
 };
 
 /**
@@ -36,6 +39,11 @@ function world({ checks, recallData = { matches: 0 }, memoryDown = false }) {
     },
   });
   return { state, fetchImpl, memoryWrites };
+}
+
+/** The guardian's own verified history for a signature: the only thing that earns confidence. */
+function seedHeld(store, signature) {
+  for (let i = 0; i < 3; i += 1) recordVerifiedFix(store, { platform: 'dot-mines', signature, ok: true });
 }
 
 function pollDeps(store, w, run, manifestOverrides = {}) {
@@ -70,6 +78,7 @@ test('scenario: database down -> sev1 incident, escalated to a human, no code ch
 
 test('scenario: Bell sync stale at level 3 with known fix -> auto redeploy, verify, resolve, record', async () => {
   const store = tempStore();
+  seedHeld(store, 'dot-mines:integration_sync:critical');
   const w = world({
     checks: { integration_sync: { status: 'critical' }, database: { status: 'healthy' } },
     recallData: { matches: 3, success_rate: 0.9, rolled_back: 0 },
@@ -134,6 +143,7 @@ test('scenario: ingestion stopped at level 2 -> recommendation issue, no deploy,
 
 test('scenario: broken deploy -> verification fails, rollback, second failure opens the breaker and escalates', async () => {
   const store = tempStore();
+  seedHeld(store, 'dot-mines:integration_sync:critical');
   const w = world({
     checks: { integration_sync: { status: 'critical' } },
     recallData: { matches: 3, success_rate: 0.9, rolled_back: 0 },

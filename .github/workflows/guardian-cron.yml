@@ -13,6 +13,13 @@ name: Guardian Poll
 #                             GITHUB_TOKEN only reaches Dot.Brain itself,
 #                             so acting on other repos needs this.
 #
+# Owner switches (repository VARIABLES, Settings > Secrets and variables >
+# Actions > Variables; only the owner can set them, and they live outside the
+# code, so no merged commit can flip them -- EA-2):
+#   GUARDIAN_KILL_SWITCH     empty/off = run, observe = record only, stop = no poll
+#   GUARDIAN_AUTONOMY_ALLOW  e.g. dot-mines:3 -- without it every platform is
+#                            capped at level 2 (recommend), whatever its manifest says
+#
 # The runner is stateless; the incident store rides actions/cache (newest
 # run wins via a per-run key). Worst case on a cache miss is a duplicate
 # recommendation issue -- annoying, never dangerous.
@@ -62,6 +69,8 @@ jobs:
           DOT_PRESS_GUARDIAN_TOKEN: ${{ secrets.DOT_PRESS_GUARDIAN_TOKEN }}
           DOT_SHEET_GUARDIAN_TOKEN: ${{ secrets.DOT_SHEET_GUARDIAN_TOKEN }}
           GH_TOKEN: ${{ secrets.GUARDIAN_GH_TOKEN }}
+          GUARDIAN_KILL_SWITCH: ${{ vars.GUARDIAN_KILL_SWITCH }}
+          GUARDIAN_AUTONOMY_ALLOW: ${{ vars.GUARDIAN_AUTONOMY_ALLOW }}
           # Long-term operational memory (ops-incident archive + recall).
           # The URL is public knowledge; the token is a Sanctum service
           # token for the guardian user on Dot.Memory. The guardian runs

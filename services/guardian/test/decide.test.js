@@ -61,11 +61,14 @@ test('autonomy level 2 recommends even with a matched runbook and strong recall'
   assert.equal(decision.runbook.key, 'redeploy');
 });
 
-test('level 3 with strong recall auto-remediates a low-risk runbook', () => {
+const HELD = [{ ok: true }, { ok: true }, { ok: true }];
+
+test('level 3 with its own verified history auto-remediates a low-risk runbook', () => {
   const decision = evaluate({
     incident: incident(),
     manifest: manifest(),
     recall: { matches: 3, success_rate: 0.9, rolled_back: 0 },
+    verified: HELD,
   });
   assert.equal(decision.action, 'auto_remediate');
   assert.equal(decision.confidence, 0.8);
@@ -78,11 +81,22 @@ test('level 3 with no history stays below the confidence floor and recommends', 
   assert.equal(decision.confidence, 0.5);
 });
 
+test('strong Dot.Memory recall alone never raises confidence (EA-2, S-03)', () => {
+  const decision = evaluate({
+    incident: incident(),
+    manifest: manifest(),
+    recall: { matches: 50, success_rate: 1, rolled_back: 0 },
+  });
+  assert.equal(decision.confidence, 0.5);
+  assert.equal(decision.action, 'recommend');
+});
+
 test('prior rollbacks subtract confidence', () => {
   const decision = evaluate({
     incident: incident(),
     manifest: manifest(),
     recall: { matches: 3, success_rate: 0.9, rolled_back: 1 },
+    verified: HELD,
   });
   assert.equal(decision.confidence, 0.6);
   assert.equal(decision.action, 'auto_remediate');

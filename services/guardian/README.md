@@ -107,7 +107,32 @@ edits production, never builds a parallel pipeline.
 | 1 | Observe | poll, open incidents, record to Dot.Memory |
 | 2 | Recommend | + open a diagnosis/proposal issue on the platform repo |
 | 3 | Controlled autonomous fix | + execute low-risk runbooks through CI/CD, verify, roll back |
-| 4 | Critical intervention | reserved; guardian still requires human approval for protected areas |
+| 4 | Critical intervention | reserved and never granted at runtime (capped at 3) |
+
+**The ceiling is enforced at runtime (EA-2, `src/policy.js`).** A manifest's
+level is a request. The level the guardian acts at is the lower of the manifest
+and the owner's grant in the repository variable `GUARDIAN_AUTONOMY_ALLOW`
+(`dot-mines:3`); with no grant every platform is capped at 2. Level 4 is never
+granted. `remediate.js` re-checks the policy before any GitHub action, so a
+code path that skipped the decision engine still cannot deploy.
+
+**Kill switch.** Repository variable `GUARDIAN_KILL_SWITCH`: empty or `off` runs
+normally; `observe` polls and records to Dot.Memory but opens no issue and takes
+no action; `stop` skips the poll. Any other value is read as `stop`. It takes
+effect at the next poll (at most 5 minutes) with no merge and no redeploy:
+
+```bash
+gh variable set GUARDIAN_KILL_SWITCH -R sakhilebhayi/Dot.Brain --body stop
+gh variable delete GUARDIAN_KILL_SWITCH -R sakhilebhayi/Dot.Brain   # resume
+```
+
+**Protected areas** in a manifest are enforced: a revert whose diff touches one
+is opened as a PR for a human and never merged by the guardian.
+
+**Confidence is earned.** Only the guardian's own verified fixes for a
+signature (local store) raise confidence; Dot.Memory's recall can only lower it
+(prior rollbacks), so whoever can write to Memory cannot talk the guardian into
+acting.
 
 Hard rules enforced by the decision engine (`src/decide.js`), all
 unit-tested:
@@ -116,8 +141,9 @@ unit-tested:
   not code-fixable from GitHub.
 - Autonomous action requires level ≥ 3 **and** confidence ≥ 0.6 **and**
   risk ≤ 0.4 **and** deploy budget available (`max_deploys_per_6h`).
-- Confidence starts at 0.5 and only crosses the floor with Dot.Memory
-  history (≥ 2 prior matches at ≥ 80% success). Prior rollbacks subtract.
+- Confidence starts at 0.5 and only crosses the floor with the guardian's
+  own verified history (≥ 2 verified fixes at ≥ 80% held). Prior rollbacks
+  recorded in Dot.Memory subtract.
 - `max_fix_attempts` (default 2) per incident; then escalate.
 - Two consecutive failed post-deploy verifications open the platform's
   circuit breaker; every decision escalates until a human runs

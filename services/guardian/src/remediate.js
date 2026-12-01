@@ -8,6 +8,7 @@ import {
   setIncidentStatus,
 } from './store.js';
 import { issueBody } from './escalate.js';
+import { assertMayAct, protectedPathsTouched } from './policy.js';
 
 /**
  * Runbook execution. Every path goes through the platform's own GitHub
@@ -40,7 +41,10 @@ async function triggerDeployWorkflow(run, manifest) {
  *
  * Returns { executed, deployed, pr_url }.
  */
-export async function execute({ incident, decision, manifest, store, run, now = new Date() }) {
+export async function execute({ incident, decision, manifest, store, run, policy, now = new Date() }) {
+  // Defence in depth (EA-2): decide.js already saw a policy-clamped level,
+  // but nothing reaches production unless the policy says so here too.
+  assertMayAct(manifest, policy);
   incrementAttempts(store, incident.incident_uid);
   setIncidentStatus(store, incident.incident_uid, 'remediating', now);
 
@@ -63,7 +67,7 @@ export async function execute({ incident, decision, manifest, store, run, now = 
   }
 
   if (decision.runbook.kind === 'revert_pr') {
-    return revertLastDeployment({ incident, decision, manifest, store, run, autoMerge: true, now });
+    return revertLastDeployment({ incident, decision, manifest, store, run, autoMerge: true, policy, now });
   }
 
   throw new Error(`Unknown runbook kind: ${decision.runbook.kind}`);
@@ -74,7 +78,8 @@ export async function execute({ incident, decision, manifest, store, run, now = 
  * (or, with no recorded deployment, its latest commit); optionally merge
  * once CI is green and trigger the deploy workflow.
  */
-export async function revertLastDeployment({ incident, decision, manifest, store, run, autoMerge, reason, now = new Date() }) {
+export async function revertLastDeployment({ incident, decision, manifest, store, run, autoMerge, reason, policy, now = new Date() }) {
+  if (autoMerge) assertMayAct(manifest, policy);
   const previous = lastDeployment(store, incident.platform);
   const branch = `guardian/incident-${incident.incident_uid}`;
   const workdir = join(mkdtempSync(join(tmpdir(), 'guardian-remediate-')), 'repo');
@@ -88,6 +93,14 @@ export async function revertLastDeployment({ incident, decision, manifest, store
     await run('git', ['-C', workdir, 'revert', '--no-edit', 'HEAD']);
   }
 
+  // Protected areas (EA-2, S-04): a revert that touches one is opened for a
+  // human and never merged by the guardian.
+  const diff = await run('git', ['-C', workdir, 'diff', '--name-only', `origin/${manifest.default_branch}`, 'HEAD']);
+  const touched = protectedPathsTouched(
+    String(diff.stdout ?? '').split('\n').map((line) => line.trim()).filter(Boolean),
+    manifest.protected_areas ?? [],
+  );
+
   await run('git', ['-C', workdir, 'push', 'origin', branch]);
 
   const bodyFile = join(workdir, '..', 'PR_BODY.md');
@@ -95,7 +108,10 @@ export async function revertLastDeployment({ incident, decision, manifest, store
     incident,
     decision,
     recall: null,
-    extraLines: reason ? ['', '### Trigger', '', reason] : [],
+    extraLines: [
+      ...(reason ? ['', '### Trigger', '', reason] : []),
+      ...(touched.length > 0 ? ['', '### Protected areas touched -- not merged by the guardian', '', ...touched.map((path) => `- \`${path}\``)] : []),
+    ],
   }));
 
   const prResult = await run('gh', [
@@ -110,6 +126,9 @@ export async function revertLastDeployment({ incident, decision, manifest, store
 
   if (!autoMerge) {
     return { executed: true, deployed: false, pr_url: prUrl };
+  }
+  if (touched.length > 0) {
+    return { executed: true, deployed: false, pr_url: prUrl, protected_paths: touched };
   }
 
   // Merge only with green CI: --watch waits for checks and fails on a red.
@@ -137,7 +156,7 @@ export async function revertLastDeployment({ incident, decision, manifest, store
  * caller escalates instead. A merged revert/patch PR gets reverted in turn
  * and redeployed.
  */
-export async function rollback({ incident, decision, manifest, store, run, now = new Date() }) {
+export async function rollback({ incident, decision, manifest, store, run, policy, now = new Date() }) {
   const deployment = lastDeployment(store, incident.platform);
 
   if (!deployment || deployment.kind === 'deploy' && deployment.pre_sha === deployment.head_sha) {
@@ -151,6 +170,7 @@ export async function rollback({ incident, decision, manifest, store, run, now =
     store,
     run,
     autoMerge: true,
+    policy,
     reason: 'Post-deploy verification failed; reverting the guardian\'s own change.',
     now,
   });

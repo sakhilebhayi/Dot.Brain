@@ -7,6 +7,7 @@ import { postDeploy } from './verify.js';
 import * as escalation from './escalate.js';
 import { closeIssuesForResolved } from './issues.js';
 import { acknowledgementFor } from './registry.js';
+import { applyPolicy, loadPolicy } from './policy.js';
 import {
   breakerFor,
   clearIssueFailure,
@@ -20,6 +21,8 @@ import {
   setIncidentStatus,
   touchIncident,
   recordReachability,
+  recordVerifiedFix,
+  verifiedFixesFor,
 } from './store.js';
 
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
@@ -48,7 +51,24 @@ export async function runPoll({
   const memoryCfg = memory.memoryConfig(env);
   const summary = [];
 
-  for (const manifest of manifests) {
+  // The owner's switches, read once per poll from repository variables
+  // (EA-2). 'stop' skips the poll entirely; 'observe' polls and records but
+  // raises nothing and acts on nothing.
+  const policy = loadPolicy(env);
+  for (const problem of policy.problems) log(`policy: ${problem}`);
+  if (policy.mode === 'stop') {
+    log('policy: GUARDIAN_KILL_SWITCH is set to stop -- no poll, no action.');
+    return [];
+  }
+  if (policy.mode === 'observe') {
+    log('policy: GUARDIAN_KILL_SWITCH is set to observe -- recording only, no issues, no actions.');
+  }
+
+  for (const declared of manifests) {
+    const manifest = applyPolicy(declared, policy);
+    if (manifest !== declared) {
+      log(`[${manifest.platform}] manifest asks for autonomy level ${declared.autonomy_level}; acting at ${manifest.autonomy_level} (owner grant in GUARDIAN_AUTONOMY_ALLOW decides)`);
+    }
     await memory.flush(memoryCfg, store, fetchImpl);
 
     const health = await fetchHealth(manifest, fetchImpl, env);
@@ -90,14 +110,18 @@ export async function runPoll({
       }, fetchImpl);
 
       const sinceIso = new Date(now().getTime() - SIX_HOURS_MS).toISOString();
-      const decision = evaluate({
+      const evaluated = evaluate({
         incident,
         manifest,
         recall,
         breakerOpen: breakerFor(store, manifest.platform).state === 'open',
         deploysLast6h: deploymentsSince(store, manifest.platform, sinceIso).length,
         acknowledgement: acknowledgementFor(manifest, incident.check_key, now()),
+        verified: verifiedFixesFor(store, manifest.platform, incident.signature),
       });
+      const decision = policy.mode === 'observe'
+        ? { ...evaluated, action: 'observe', reasons: [...evaluated.reasons, 'kill switch: observe only'] }
+        : evaluated;
 
       log(`[${manifest.platform}] ${incident.signature} -> ${decision.action} (confidence ${decision.confidence}, risk ${decision.risk})`);
 
@@ -114,7 +138,7 @@ export async function runPoll({
       let acted;
       try {
         acted = await act({
-          incident, decision, recall, manifest, store, memoryCfg, fetchImpl, run, env, sleepImpl, now, log,
+          incident, decision, recall, manifest, store, memoryCfg, fetchImpl, run, env, sleepImpl, now, log, policy,
         });
       } catch (error) {
         acted = { error: error.message };
@@ -137,7 +161,7 @@ export async function runPoll({
   return summary;
 }
 
-async function act({ incident, decision, recall, manifest, store, memoryCfg, fetchImpl, run, env, sleepImpl, now, log }) {
+async function act({ incident, decision, recall, manifest, store, memoryCfg, fetchImpl, run, env, sleepImpl, now, log, policy }) {
   if (decision.action === 'observe') {
     return {};
   }
@@ -184,7 +208,7 @@ async function act({ incident, decision, recall, manifest, store, memoryCfg, fet
   }
 
   // auto_remediate
-  const result = await execute({ incident, decision, manifest, store, run, now: now() });
+  const result = await execute({ incident, decision, manifest, store, run, policy, now: now() });
 
   if (!result.deployed) {
     return { pr_url: result.pr_url, deployed: false };
@@ -198,6 +222,9 @@ async function act({ incident, decision, recall, manifest, store, memoryCfg, fet
     sleepImpl,
   });
   recordVerification(store, manifest.platform, verification.ok, now());
+  recordVerifiedFix(store, {
+    platform: manifest.platform, signature: incident.signature, incident_uid: incident.incident_uid, ok: verification.ok,
+  }, now());
 
   if (verification.ok) {
     const closed = setIncidentStatus(store, incident.incident_uid, 'resolved', now());
@@ -213,7 +240,7 @@ async function act({ incident, decision, recall, manifest, store, memoryCfg, fet
   // Verification failed: undo our own change where one exists, keep the
   // incident OPEN so the attempt counter (already incremented) still
   // gates the next try, and record the failure to Dot.Memory.
-  const undone = await rollback({ incident, decision, manifest, store, run, now: now() });
+  const undone = await rollback({ incident, decision, manifest, store, run, policy, now: now() });
   const reopened = setIncidentStatus(store, incident.incident_uid, 'open', now());
   touchIncident(store, incident.incident_uid, {
     detail: { ...safeDetail(reopened), last_verification: verification.observations },
