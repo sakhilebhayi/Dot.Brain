@@ -205,7 +205,10 @@ test('fetchHealth gives up on a real server that stalls mid-body, as unreachable
     const elapsed = Date.now() - started;
     assert.equal(result.reachable, false);
     assert.equal(result.kind, 'unreachable');
-    assert.match(result.reason, /body read failed/);
+    // On a slow runner the 300 ms timeout can fire before the headers are
+    // read, which is the same outcome (unreachable, bounded) reported from the
+    // fetch rather than the body read; CI hit exactly that once (EA-7, Q-04).
+    assert.match(result.reason, /body read failed|aborted due to timeout|timeout/i);
     assert.ok(elapsed < 3000, `took ${elapsed} ms`);
   } finally {
     server.closeAllConnections?.();

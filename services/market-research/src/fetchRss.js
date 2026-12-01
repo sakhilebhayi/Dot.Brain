@@ -1,3 +1,4 @@
+import { FETCH_TIMEOUT_MS, readCapped } from './fetchWeb.js';
 // Lightweight regex-based RSS 2.0 <item> extractor -- not a full
 // RSS/Atom-spec-compliant XML parser. Handles the common
 // title/link/pubDate/description shape; feeds using CDATA sections,
@@ -24,10 +25,10 @@ export function parseRssItems(xml) {
 }
 
 export async function fetchRssFeed(feedUrl) {
-  const response = await fetch(feedUrl);
+  const response = await fetch(feedUrl, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
   if (!response.ok) {
     throw new Error(`Failed to fetch RSS feed ${feedUrl}: HTTP ${response.status}`);
   }
-  const xml = await response.text();
+  const xml = await readCapped(response);
   return parseRssItems(xml);
 }

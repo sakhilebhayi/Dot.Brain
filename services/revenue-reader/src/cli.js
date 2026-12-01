@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Usage: revenue-reader poll --manifest-dir platforms/revenue-reader [--platform dot-billing]
 import { loadManifests } from './registry.js';
+import { assertTokenHosts } from './token-hosts.js';
 import { pollPlatform } from './client.js';
 
 const [, , cmd, ...rest] = process.argv;
@@ -18,7 +19,7 @@ if (cmd === 'poll') {
     process.exit(1);
   }
 
-  const manifests = loadManifests(dir).filter((m) => !onlyPlatform || m.platform === onlyPlatform);
+  const manifests = assertTokenHosts(loadManifests(dir)).filter((m) => !onlyPlatform || m.platform === onlyPlatform);
   let exitCode = 0;
 
   for (const manifest of manifests) {

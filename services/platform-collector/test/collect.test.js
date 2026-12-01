@@ -206,10 +206,11 @@ test('the CLI exits 2 when the manifest directory does not exist', () => {
 });
 
 // One valid manifest whose token is deliberately unset, so a dry run records a
-// `config` failure without any network call.
+// `config` failure without any network call. Token and host are a real pair
+// from token-hosts.js (EA-7: the CLI refuses any other pairing).
 function oneManifestDir() {
   const dir = mkdtempSync(path.join(tmpdir(), 'pc-'));
-  writeFileSync(path.join(dir, 'x.json'), JSON.stringify({ platform: 'x', health_url: 'https://x.test/health', token_env: 'X_TOKEN' }));
+  writeFileSync(path.join(dir, 'x.json'), JSON.stringify({ platform: 'x', health_url: 'https://mines.infodot.co.za/guardian/health', token_env: 'DOT_MINES_GUARDIAN_TOKEN' }));
   return dir;
 }
 

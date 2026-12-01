@@ -52,5 +52,7 @@
 /platforms/guardian/ @sakhilebhayi
 /platforms/collector/ @sakhilebhayi
 /.github/workflows/ @sakhilebhayi
+# Which host each credential may be sent to (EA-7): one line here decides where a token goes.
+/services/*/src/token-hosts.js @sakhilebhayi
 # This file decides who reviews all of the above.
 /.github/CODEOWNERS @sakhilebhayi

@@ -225,6 +225,17 @@ test('prepare resolves paths inside the product, and refuses a path that leaves 
   assert.throws(() => prepare({ ...goodInputs(), observed_path: 'missing.json' }, dir), /does not exist/);
   assert.throws(() => prepare({ ...goodInputs(), profile: '../x.json' }, dir), /profile:/);
 });
+test('prepare refuses a resolved path with a newline, which would forge a step output (EA-7, S-16)', () => {
+  const dir = gitProduct({
+    extra: (d) => {
+      mkdirSync(join(d, 'bad\nstate=release_ready'));
+      writeFileSync(join(d, 'bad\nstate=release_ready', 'p.json'), '{}');
+      symlinkSync(join(d, 'bad\nstate=release_ready', 'p.json'), join(d, 'linked.json'));
+    },
+  });
+  if (!HAVE_GIT || !initGit(dir)) return;
+  assert.throws(() => prepare({ ...goodInputs(), profile: 'linked.json' }, dir), /control character/);
+});
 function readlinkSafe(p) { return spawnSync('node', ['-e', 'console.log(require("fs").realpathSync(process.argv[1]))', p], { encoding: 'utf8' }).stdout.trim(); }
 
 test('prepare needs a product with a readable commit and origin, and a profile to use', () => {
