@@ -1,0 +1,13 @@
+# EA-6: the services have no third-party dependencies, but the workflows run
+# actions pinned to commit SHAs. Dependabot proposes their updates (one PR a
+# week at most), so the pins are kept current instead of frozen.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      actions:
+        patterns: ['*']

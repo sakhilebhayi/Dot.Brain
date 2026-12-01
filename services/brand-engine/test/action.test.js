@@ -88,13 +88,15 @@ test('it never posts to Dot.Memory or Dot.Dopemine and reaches no host but GitHu
   assert.match(TEXT, /posts nothing to Dot\.Memory or Dot\.Dopemine \(no contract for that exists yet\)/);
 });
 
-test('actions are pinned by tag, the same tags the repository\'s other workflows use', () => {
+// EA-6 of the enterprise readiness programme: every workflow pins actions to a full commit SHA (a tag can be
+// moved; a SHA cannot), with the major version in a comment, and Dependabot proposes the updates.
+test('actions are pinned by commit SHA, the same pins the repository\'s other workflows use', () => {
   const others = readdirSync(WORKFLOWS).filter((n) => n.endsWith('.yml') && n !== 'brand-assess.yml');
   const known = new Set(others.flatMap((n) => [...readFileSync(join(WORKFLOWS, n), 'utf8').matchAll(/uses:\s*(\S+)/g)].map((m) => m[1])));
   const mine = [...NO_COMMENTS.matchAll(/uses:\s*(\S+)/g)].map((m) => m[1]);
   assert.ok(mine.length >= 4);
   for (const u of mine) {
-    assert.match(u, /^actions\/[a-z-]+@v\d+$/, `${u} must be an actions/* action pinned by major tag`);
+    assert.match(u, /^actions\/[a-z-]+(\/[a-z-]+)?@[0-9a-f]{40}$/, `${u} must be an actions/* action pinned by commit SHA`);
     assert.ok(known.has(u), `${u} is not used by another workflow in this repository (keep the tags consistent)`);
   }
   assert.match(NO_COMMENTS, /node-version: '22'/);
