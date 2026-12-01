@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runLoop } from '../src/loop.js';
+import { runLoop, clampPolicy } from '../src/loop.js';
+
+// The owner's grant for this suite's execute-level scenarios (EA-7: no grant caps at recommend).
+const GRANT = { INTELLIGENCE_AUTONOMY_ALLOW: 'execute' };
 
 const CFG = { enabled: true, url: 'https://memory.test', token: 'tok' };
 const SUBJECT = { type: 'customer', id: '42', label: 'Acme Mining' };
@@ -33,7 +36,7 @@ const provenHistory = {
 test('a decision is always recorded, even when nothing is executed', async () => {
   const w = world({ context: { known: true, what_worked: [] } });
 
-  const result = await runLoop({
+  const result = await runLoop({ env: GRANT,
     subject: SUBJECT,
     proposal: { action_kind: 'retention_followup', risk: 0.2, recommendation: 'Follow up personally.' },
     cfg: CFG,
@@ -52,7 +55,7 @@ test('a proven track record closes the full loop: decide, act, record both', asy
   const w = world({ context: provenHistory });
   const executed = [];
 
-  const result = await runLoop({
+  const result = await runLoop({ env: GRANT,
     subject: SUBJECT,
     proposal: {
       action_kind: 'retention_followup',
@@ -86,7 +89,7 @@ test('an unreachable Memory is not mistaken for an empty history', async () => {
   const w = world({ memoryDown: true });
   let ran = false;
 
-  const result = await runLoop({
+  const result = await runLoop({ env: GRANT,
     subject: SUBJECT,
     proposal: { action_kind: 'retention_followup', risk: 0.1, recommendation: 'Follow up.' },
     policy: { autonomy_ceiling: 'autonomous' },
@@ -104,7 +107,7 @@ test('an unreachable Memory is not mistaken for an empty history', async () => {
 test('an executor refusal is recorded as a refusal, not a success', async () => {
   const w = world({ context: provenHistory });
 
-  await runLoop({
+  await runLoop({ env: GRANT,
     subject: SUBJECT,
     proposal: {
       action_kind: 'retention_followup', risk: 0.2, recommendation: 'Follow up.',
@@ -138,10 +141,42 @@ test('learning changes the verdict: the same proposal is refused on a bad histor
   };
   const policy = { autonomy_ceiling: 'autonomous' };
 
-  const onBad = await runLoop({ subject: SUBJECT, proposal, policy, cfg: CFG, fetchImpl: bad.fetchImpl, loopId: 'l1', execute: async () => ({ status: 'succeeded' }) });
-  const onGood = await runLoop({ subject: SUBJECT, proposal, policy, cfg: CFG, fetchImpl: good.fetchImpl, loopId: 'l2', execute: async () => ({ status: 'succeeded' }) });
+  const onBad = await runLoop({ env: GRANT, subject: SUBJECT, proposal, policy, cfg: CFG, fetchImpl: bad.fetchImpl, loopId: 'l1', execute: async () => ({ status: 'succeeded' }) });
+  const onGood = await runLoop({ env: GRANT, subject: SUBJECT, proposal, policy, cfg: CFG, fetchImpl: good.fetchImpl, loopId: 'l2', execute: async () => ({ status: 'succeeded' }) });
 
   assert.equal(onBad.executed, false, 'a history of making things worse must withhold autonomy');
   assert.equal(onGood.executed, true, 'a history of working must earn it');
   assert.ok(onGood.decision.confidence > onBad.decision.confidence);
+});
+
+test('without the owner grant a caller cannot raise the ceiling past recommend; autonomous is never granted (EA-7, S-12)', () => {
+  assert.equal(clampPolicy({ autonomy_ceiling: 'execute' }, {}).autonomy_ceiling, 'recommend');
+  assert.equal(clampPolicy({ autonomy_ceiling: 'autonomous' }, { INTELLIGENCE_AUTONOMY_ALLOW: 'autonomous' }).autonomy_ceiling, 'execute');
+  assert.equal(clampPolicy({ autonomy_ceiling: 'observe' }, { INTELLIGENCE_AUTONOMY_ALLOW: 'execute' }).autonomy_ceiling, 'observe');
+  assert.equal(clampPolicy({ autonomy_ceiling: 'bogus' }, { INTELLIGENCE_AUTONOMY_ALLOW: 'execute' }).autonomy_ceiling, 'recommend');
+  assert.equal(clampPolicy(undefined, {}).autonomy_ceiling, 'recommend');
+});
+
+test('a decision Memory refused to record is never executed (EA-7, S-12)', async () => {
+  const executed = [];
+  const fetchImpl = async (url) => {
+    if (String(url).includes('/api/intelligence/context')) {
+      return { ok: true, status: 200, json: async () => ({ data: provenHistory }) };
+    }
+    return { ok: false, status: 503, json: async () => ({}) }; // every write fails
+  };
+  const result = await runLoop({
+    env: GRANT,
+    subject: SUBJECT,
+    proposal: { action_kind: 'retention_followup', risk: 0.2, recommendation: 'x', executor_platform: 'dot-dopemine' },
+    policy: { autonomy_ceiling: 'execute' },
+    cfg: CFG,
+    fetchImpl,
+    loopId: 'loop-z',
+    execute: async () => { executed.push(1); return { status: 'succeeded' }; },
+  });
+  assert.equal(result.decision.action, 'execute', 'the evidence did clear the gates');
+  assert.equal(result.executed, false);
+  assert.match(result.refused, /decision not recorded/);
+  assert.equal(executed.length, 0);
 });

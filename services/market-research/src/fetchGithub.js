@@ -1,6 +1,7 @@
 export async function searchGithubRepos(query) {
   const url = `https://api.github.com/search/repositories?q=${encodeURIComponent(query)}&sort=updated&per_page=10`;
   const response = await fetch(url, {
+    signal: AbortSignal.timeout(15000),
     headers: { Accept: 'application/vnd.github+json' },
   });
 

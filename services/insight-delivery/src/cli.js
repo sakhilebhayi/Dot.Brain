@@ -5,7 +5,7 @@
 //   insight-delivery search --domain onboarding [--scope global] [--platform dot-hr]
 //   insight-delivery deliver --id ins-1 --target dot-hr [--scope global]
 import { classifyConclusion } from './classify.js';
-import { runEthicsGate, runSecurityGate } from './gates.js';
+import { CLI_CLEARANCE, runEthicsGate, runSecurityGate } from './gates.js';
 import { memoryConfig, recordInsight, searchInsights } from './memory-client.js';
 import { deliverInsight } from './deliver.js';
 
@@ -29,16 +29,17 @@ if (cmd === 'classify') {
   console.log(classifyConclusion(conclusion));
 } else if (cmd === 'record') {
   const insight = await readStdin();
-  const ethics = runEthicsGate(insight);
+  const ethics = runEthicsGate(insight, { requireDeclaredMetric: true });
   if (!ethics.passed) {
     console.error(`ethics gate rejected: ${ethics.reason}`);
     process.exit(1);
   }
-  // In this reference implementation the payload self-declares its own
-  // clearance -- not a real authorization check. A real deployment would
-  // source clearance from the platform manifest, not from the payload
-  // being gated.
-  const security = runSecurityGate(insight, insight.targetPlatformClearance ?? ['public']);
+  // EA-7 (S-14): clearance never comes from the payload being gated. A
+  // payload that declares one is told it was ignored.
+  if (insight.targetPlatformClearance !== undefined) {
+    console.error('note: targetPlatformClearance in the payload is ignored; the CLI clears public insights only.');
+  }
+  const security = runSecurityGate(insight, CLI_CLEARANCE);
   if (!security.passed) {
     console.error(`security gate rejected: ${security.reason}`);
     process.exit(1);

@@ -21,8 +21,13 @@ export const PROHIBITED_TARGET_METRICS = [
  * @param {{targetMetric?: string}} insight
  * @returns {{passed: boolean, reason?: string}}
  */
-export function runEthicsGate(insight) {
+export function runEthicsGate(insight, { requireDeclaredMetric = false } = {}) {
   const metric = insight?.targetMetric;
+  // EA-7 (S-14): leaving the metric out used to pass. Where it is required,
+  // the payload must say what it aims at ('none' is an answer; silence is not).
+  if (requireDeclaredMetric && (typeof metric !== 'string' || metric.trim() === '')) {
+    return { passed: false, reason: 'targetMetric is required: name the metric the insight aims at, or "none".' };
+  }
   if (metric && PROHIBITED_TARGET_METRICS.includes(metric)) {
     return { passed: false, reason: `"${metric}" is a prohibited engagement target (brain.dopemine.md §2).` };
   }
@@ -46,3 +51,10 @@ export function runSecurityGate(insight, targetPlatformClearance) {
   }
   return { passed: true };
 }
+
+/**
+ * The clearance the CLI applies (EA-7, S-14). It is NOT read from the payload
+ * being gated: a payload that declared its own clearance could clear itself.
+ * Until clearance comes from a platform registry, the CLI clears public only.
+ */
+export const CLI_CLEARANCE = Object.freeze(['public']);

@@ -7,6 +7,7 @@
 //         per-platform work
 import { appendFileSync } from 'node:fs';
 import { loadManifests } from './registry.js';
+import { assertTokenHosts } from './token-hosts.js';
 import { memoryConfig } from './memory.js';
 import { collect, formatTable } from './collect.js';
 
@@ -28,7 +29,7 @@ const dryRun = rest.includes('--dry-run');
 
 let manifests;
 try {
-  manifests = loadManifests(dir);
+  manifests = assertTokenHosts(loadManifests(dir));
 } catch (error) {
   console.error(`manifest error: ${error.message}`);
   process.exit(2);

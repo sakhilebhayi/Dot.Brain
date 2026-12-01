@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { loadManifests } from './registry.js';
+import { assertTokenHosts } from './token-hosts.js';
 import { openStore, listIncidents, listEscalations, breakerFor, resetBreaker } from './store.js';
 import { runPoll } from './guardian.js';
 import { memoryConfig, flush } from './memory-client.js';
@@ -50,7 +51,7 @@ Environment:
 
 function loadContext(argv) {
   const store = openStore(resolve(DEFAULT_DB));
-  let manifests = loadManifests(resolve(DEFAULT_MANIFEST_DIR));
+  let manifests = assertTokenHosts(loadManifests(resolve(DEFAULT_MANIFEST_DIR)));
   const platformFlag = argv.indexOf('--platform');
   if (platformFlag !== -1) {
     const platform = argv[platformFlag + 1];

@@ -1,6 +1,24 @@
 import { randomUUID } from 'node:crypto';
 import { fetchContext, recordAction, recordDecision } from './memory-client.js';
-import { reason } from './reason.js';
+import { reason, AUTONOMY_LADDER } from './reason.js';
+
+/**
+ * The highest ceiling a CALLER may ask for without the owner's grant (EA-7,
+ * S-12). Before, `policy.autonomy_ceiling` came from the caller unchecked.
+ * Raising it past 'recommend' takes the environment variable
+ * INTELLIGENCE_AUTONOMY_ALLOW (set by the owner where the loop runs), and
+ * never past 'execute' ('autonomous' is not granted by any switch).
+ */
+export const DEFAULT_MAX_CEILING = 'recommend';
+const HARD_MAX_CEILING = 'execute';
+
+export function clampPolicy(policy = {}, env = process.env) {
+  const rank = (level) => AUTONOMY_LADDER.indexOf(level);
+  const granted = AUTONOMY_LADDER.includes(env.INTELLIGENCE_AUTONOMY_ALLOW) ? env.INTELLIGENCE_AUTONOMY_ALLOW : DEFAULT_MAX_CEILING;
+  const max = rank(granted) > rank(HARD_MAX_CEILING) ? HARD_MAX_CEILING : granted;
+  const asked = AUTONOMY_LADDER.includes(policy.autonomy_ceiling) ? policy.autonomy_ceiling : DEFAULT_MAX_CEILING;
+  return { ...policy, autonomy_ceiling: rank(asked) > rank(max) ? max : asked };
+}
 
 /**
  * One turn of the ecosystem intelligence loop (ADR-0015):
@@ -23,7 +41,9 @@ export async function runLoop({
   fetchImpl = fetch,
   now = () => new Date(),
   loopId = `loop-${randomUUID()}`,
+  env = process.env,
 }) {
+  policy = clampPolicy(policy, env);
   const at = now().toISOString();
 
   const context = await fetchContext(cfg, {
@@ -59,7 +79,7 @@ export async function runLoop({
     occurred_at: at,
   };
 
-  await recordDecision(cfg, {
+  const recorded = await recordDecision(cfg, {
     ...envelope,
     event_id: `${loopId}-decision`,
     confidence: decision.confidence,
@@ -71,6 +91,12 @@ export async function runLoop({
 
   if (decision.action !== 'execute' || typeof execute !== 'function') {
     return { loop_id: loopId, context, decision, executed: false };
+  }
+
+  // No action without a durable decision on record (EA-7, S-12): an action
+  // nobody can audit later is not taken.
+  if (!recorded?.ok) {
+    return { loop_id: loopId, context, decision, executed: false, refused: `decision not recorded: ${recorded?.reason ?? 'unknown'}` };
   }
 
   const result = await execute({ decision, subject, proposal, loopId });

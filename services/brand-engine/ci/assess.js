@@ -113,6 +113,13 @@ export function prepare(inputs, productDir) {
   if (inputs.reports_path) out.reports = resolveInside(productReal, inputs.reports_path, 'reports_path', 'dir');
   if (inputs.assessments_path) out.assessments = resolveInside(productReal, inputs.assessments_path, 'assessments_path', 'file');
   if (inputs.observed_path) out.observed = resolveInside(productReal, inputs.observed_path, 'observed_path', 'file');
+  // These become key=value lines in $GITHUB_OUTPUT. The inputs are already
+  // filtered, but a resolved real path is the product's (a symlink can name
+  // anything), so a control character here would forge another output line
+  // (EA-7, S-16).
+  for (const [key, value] of Object.entries(out)) {
+    if (/[\u0000-\u001f\u007f]/.test(value)) throw new Error(`${key}: the resolved path contains a control character; refusing to write it to the step outputs`);
+  }
   return out;
 }
 

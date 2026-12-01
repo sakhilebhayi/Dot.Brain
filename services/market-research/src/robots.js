@@ -37,7 +37,7 @@ export async function isAllowed(url) {
   const path = new URL(url).pathname;
 
   try {
-    const response = await fetch(`${origin}/robots.txt`);
+    const response = await fetch(`${origin}/robots.txt`, { signal: AbortSignal.timeout(15000) });
     if (!response.ok) return true; // no robots.txt declared -- allowed
     const content = await response.text();
     return parseRobotsTxt(content).isPathAllowed(path);
