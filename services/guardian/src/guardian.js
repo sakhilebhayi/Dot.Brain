@@ -5,11 +5,14 @@ import * as memory from './memory-client.js';
 import { execute, rollback } from './remediate.js';
 import { postDeploy } from './verify.js';
 import * as escalation from './escalate.js';
+import { closeIssuesForResolved } from './issues.js';
+import { acknowledgementFor } from './registry.js';
 import {
   breakerFor,
   clearIssueFailure,
   deploymentsSince,
   hasEscalation,
+  issueUrlsForIncident,
   issueRetryDelayMs,
   issueRetryWaitMs,
   recordIssueFailure,
@@ -68,7 +71,15 @@ export async function runPoll({
       await memory.record(memoryCfg, store, memory.toMemoryRecord(incident, manifest, {
         validation_result: 'healthy',
       }), fetchImpl);
-      actions.push({ incident_uid: incident.incident_uid, action: 'resolved' });
+      // Close the issue the guardian opened for it (F-02): before EA-1 a
+      // resolved incident left its issue open forever.
+      const issues = await closeIssuesForResolved({
+        manifest, incident, urls: issueUrlsForIncident(store, incident.incident_uid), run, now: now(),
+      });
+      for (const failure of issues.failed) {
+        log(`[${manifest.platform}] could not close ${failure.url}: ${failure.error}`);
+      }
+      actions.push({ incident_uid: incident.incident_uid, action: 'resolved', issues_closed: issues.closed.length });
       log(`[${manifest.platform}] resolved ${incident.signature} (${incident.incident_uid})`);
     }
 
@@ -85,6 +96,7 @@ export async function runPoll({
         recall,
         breakerOpen: breakerFor(store, manifest.platform).state === 'open',
         deploysLast6h: deploymentsSince(store, manifest.platform, sinceIso).length,
+        acknowledgement: acknowledgementFor(manifest, incident.check_key, now()),
       });
 
       log(`[${manifest.platform}] ${incident.signature} -> ${decision.action} (confidence ${decision.confidence}, risk ${decision.risk})`);

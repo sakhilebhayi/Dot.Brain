@@ -17,7 +17,7 @@ import { forCheck } from './runbooks.js';
  * Autonomous action requires level >= 3 AND confidence >= 0.6 AND
  * risk <= 0.4 AND the deploy budget not exhausted.
  */
-export function evaluate({ incident, manifest, recall = { matches: 0 }, breakerOpen = false, deploysLast6h = 0 }) {
+export function evaluate({ incident, manifest, recall = { matches: 0 }, breakerOpen = false, deploysLast6h = 0, acknowledgement = null }) {
   const reasons = [];
   const runbook = forCheck(incident.check_key);
 
@@ -33,6 +33,15 @@ export function evaluate({ incident, manifest, recall = { matches: 0 }, breakerO
   if (incident.severity === 'sev1') {
     return decision('escalate', null, 0, 1,
       ['sev1: platform or database unreachable -- infrastructure incident, not code-fixable from GitHub']);
+  }
+
+  // An owner acknowledgement (a deliberate pause, such as the essential-only
+  // cron order) turns a known, expected failure into observe-only until its
+  // expiry: still recorded to Dot.Memory every poll, no issue. Placed AFTER
+  // the sev1 rule on purpose: an outage is never acknowledged away.
+  if (acknowledgement) {
+    return decision('observe', runbook, 0, runbook?.risk ?? 0,
+      [`acknowledged by the owner until ${acknowledgement.until}: ${acknowledgement.reason}`]);
   }
 
   if (manifest.autonomy_level <= 1) {

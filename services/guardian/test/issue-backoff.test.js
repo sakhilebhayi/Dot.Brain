@@ -15,6 +15,11 @@ function setup(checks) {
   const calls = [];
   const behaviour = { fail: true };
   const run = async (cmd, args) => {
+    // The EA-1 signature lookup is not what these tests measure: it finds no
+    // existing issue, and only issue-creating calls are counted.
+    if (args[0] === 'issue' && args[1] === 'list') {
+      return { stdout: '[]' };
+    }
     calls.push([cmd, args[0]]);
     if (behaviour.fail) {
       const error = new Error('Command failed: gh issue create -R sakhilebhayi/Dot.Mines --title x');

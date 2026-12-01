@@ -6,7 +6,9 @@
   "default_branch": "main",
   "deploy": {
     "workflow": "deploy.yml",
-    "confirm_inputs": { "confirm": "deploy" }
+    "confirm_inputs": {
+      "confirm": "deploy"
+    }
   },
   "autonomy_level": 2,
   "environment": "production",
@@ -21,5 +23,40 @@
     "config/fortify.php",
     "config/sanctum.php"
   ],
-  "verification": { "polls": 5, "interval_s": 60 }
+  "verification": {
+    "polls": 5,
+    "interval_s": 60
+  },
+  "acknowledged": [
+    {
+      "check": "telemetry_ingestion",
+      "since": "2026-11-27",
+      "until": "2026-12-31",
+      "reason": "Owner order 2026-11-27: Mines cron fully paused (host at 100% CPU; cron runner disable mines). Expected while paused; review when Mines PR #1450 merges or on expiry."
+    },
+    {
+      "check": "integration_sync",
+      "since": "2026-11-27",
+      "until": "2026-12-31",
+      "reason": "Owner order 2026-11-27: Mines cron fully paused (host at 100% CPU; cron runner disable mines). Expected while paused; review when Mines PR #1450 merges or on expiry."
+    },
+    {
+      "check": "production_freshness",
+      "since": "2026-11-27",
+      "until": "2026-12-31",
+      "reason": "Owner order 2026-11-27: Mines cron fully paused (host at 100% CPU; cron runner disable mines). Expected while paused; review when Mines PR #1450 merges or on expiry."
+    },
+    {
+      "check": "provider_data_freshness",
+      "since": "2026-11-27",
+      "until": "2026-12-31",
+      "reason": "Owner order 2026-11-27: Mines cron fully paused (host at 100% CPU; cron runner disable mines). Expected while paused; review when Mines PR #1450 merges or on expiry."
+    },
+    {
+      "check": "scheduler",
+      "since": "2026-11-27",
+      "until": "2026-12-31",
+      "reason": "Owner order 2026-11-27: Mines cron fully paused (host at 100% CPU; cron runner disable mines). Expected while paused; review when Mines PR #1450 merges or on expiry."
+    }
+  ]
 }

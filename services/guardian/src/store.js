@@ -304,6 +304,13 @@ export function hasEscalation(store, incidentUid) {
   return store.prepare('SELECT COUNT(*) AS n FROM escalations WHERE incident_uid = ?').get(incidentUid).n > 0;
 }
 
+/** Issue URLs the guardian recorded for one incident (recommendations and escalations). */
+export function issueUrlsForIncident(store, incidentUid) {
+  return store.prepare('SELECT DISTINCT issue_url FROM escalations WHERE incident_uid = ? AND issue_url IS NOT NULL')
+    .all(incidentUid)
+    .map((row) => row.issue_url);
+}
+
 export function listEscalations(store, platform) {
   return platform
     ? store.prepare('SELECT * FROM escalations WHERE platform = ? ORDER BY id DESC').all(platform)
