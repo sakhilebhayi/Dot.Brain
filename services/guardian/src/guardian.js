@@ -23,7 +23,19 @@ import {
   recordReachability,
   recordVerifiedFix,
   verifiedFixesFor,
+  stateCreatedAt,
+  memoryWriteDue,
+  markMemoryWritten,
+  cachedRecall,
+  cacheRecall,
 } from './store.js';
+
+/**
+ * A store younger than this has no proven continuity: it may be a lost cache
+ * that silently reset the breaker, the attempt counters and the deploy budget.
+ * Autonomous action waits until the store has lived this long (EA-4, O-02).
+ */
+export const STATE_CONTINUITY_MS = 24 * 60 * 60 * 1000;
 
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
 
@@ -63,6 +75,9 @@ export async function runPoll({
   if (policy.mode === 'observe') {
     log('policy: GUARDIAN_KILL_SWITCH is set to observe -- recording only, no issues, no actions.');
   }
+
+  const bornAt = Date.parse(stateCreatedAt(store) ?? now().toISOString());
+  const stateIsNew = now().getTime() - bornAt < STATE_CONTINUITY_MS;
 
   for (const declared of manifests) {
     const manifest = applyPolicy(declared, policy);
@@ -104,10 +119,13 @@ export async function runPoll({
     }
 
     for (const incident of [...opened, ...ongoing]) {
-      const recall = await memory.recall(memoryCfg, {
-        platform: incident.platform,
-        signature: incident.signature,
-      }, fetchImpl);
+      // Recall is cached for an hour per signature: it can only lower
+      // confidence now, and every poll used to ask again (EA-4, P-01).
+      let recall = cachedRecall(store, incident.platform, incident.signature, now());
+      if (!recall) {
+        recall = await memory.recall(memoryCfg, { platform: incident.platform, signature: incident.signature }, fetchImpl);
+        if (!recall.unavailable) cacheRecall(store, incident.platform, incident.signature, recall, now());
+      }
 
       const sinceIso = new Date(now().getTime() - SIX_HOURS_MS).toISOString();
       const evaluated = evaluate({
@@ -119,18 +137,29 @@ export async function runPoll({
         acknowledgement: acknowledgementFor(manifest, incident.check_key, now()),
         verified: verifiedFixesFor(store, manifest.platform, incident.signature),
       });
-      const decision = policy.mode === 'observe'
+      let decision = policy.mode === 'observe'
         ? { ...evaluated, action: 'observe', reasons: [...evaluated.reasons, 'kill switch: observe only'] }
         : evaluated;
+      if (decision.action === 'auto_remediate' && stateIsNew) {
+        decision = {
+          ...decision,
+          action: 'recommend',
+          reasons: [...decision.reasons, 'guardian state is less than 24 h old (possibly a lost cache that reset the breaker and attempt counters): no autonomous action until continuity is proven'],
+        };
+      }
 
       log(`[${manifest.platform}] ${incident.signature} -> ${decision.action} (confidence ${decision.confidence}, risk ${decision.risk})`);
 
       // Upsert on EVERY poll, not only at open: Dot.Memory upserts by
       // incident_uid, and an incident opened while memory was disabled or
       // unreachable would otherwise never be archived until it closed.
-      await memory.record(memoryCfg, store, memory.toMemoryRecord(incident, manifest, {
-        record: { decision },
-      }), fetchImpl);
+      const fingerprint = JSON.stringify([incident.status, incident.severity, decision.action]);
+      if (memoryWriteDue(store, incident.incident_uid, fingerprint, now())) {
+        await memory.record(memoryCfg, store, memory.toMemoryRecord(incident, manifest, {
+          record: { decision },
+        }), fetchImpl);
+        markMemoryWritten(store, incident.incident_uid, fingerprint, now());
+      }
 
       // Per-incident error boundary: one failed action (gh unavailable, a
       // push rejected, a network blip) must not abort the rest of the poll

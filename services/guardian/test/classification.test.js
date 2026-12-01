@@ -14,6 +14,7 @@ function respond(status) {
       ok: status >= 200 && status < 300,
       status,
       json: async () => ({}),
+      text: async () => '{}',
     }),
   });
 }
@@ -40,12 +41,12 @@ test('nothing answering is unreachable; a bad body is a contract failure', async
   assert.equal(threw.kind, 'unreachable');
 
   const notJson = await fetchHealth(manifest(), fakeFetch({
-    'https://mines.test': () => ({ ok: true, status: 200, json: async () => { throw new Error('nope'); } }),
+    'https://mines.test': () => ({ ok: true, status: 200, json: async () => { throw new Error('nope'); }, text: async () => 'not json' }),
   }), env);
   assert.equal(notJson.kind, 'contract');
 
   const wrongShape = await fetchHealth(manifest(), fakeFetch({
-    'https://mines.test': () => ({ ok: true, status: 200, json: async () => ({ hello: 'world' }) }),
+    'https://mines.test': () => ({ ok: true, status: 200, json: async () => ({ hello: 'world' }), text: async () => JSON.stringify({ hello: 'world' }) }),
   }), env);
   assert.equal(wrongShape.kind, 'contract');
 });

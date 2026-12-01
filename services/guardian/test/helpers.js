@@ -45,6 +45,7 @@ export function jsonResponse(body, status = 200) {
     ok: status >= 200 && status < 300,
     status,
     json: async () => body,
+    text: async () => JSON.stringify(body),
   };
 }
 

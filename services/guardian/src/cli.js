@@ -9,6 +9,7 @@ import { runPoll } from './guardian.js';
 import { memoryConfig, flush } from './memory-client.js';
 import { writeReport, summarize, publicSummary } from './report.js';
 import { planBacklogCleanup } from './issues.js';
+import { appendFileSync } from 'node:fs';
 
 const execFileAsync = promisify(execFile);
 
@@ -76,6 +77,10 @@ async function main() {
     const log = publicLog ? (line) => { if (String(line).startsWith('policy:')) console.error(line); } : console.error;
     const summary = await runPoll({ store, manifests, run, log });
     console.log(publicLog ? publicSummary(summary) : JSON.stringify(summary, null, 2));
+    // A glanceable status per poll on the run page (EA-4, U-02); counts only.
+    if (publicLog && process.env.GITHUB_STEP_SUMMARY) {
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Guardian poll\n\n\`\`\`\n${publicSummary(summary)}\n\`\`\`\n`);
+    }
     const anyActive = summary.some((platform) => platform.opened + platform.ongoing > 0 || !platform.reachable);
     return anyActive ? 1 : 0;
   }
