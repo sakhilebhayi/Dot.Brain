@@ -55,28 +55,57 @@ export function summarize(store, now = new Date()) {
   };
 }
 
-const STATUS_COLORS = {
+// Each colour carries white text at >= 4.5:1 (WCAG AA for small text); EA-3 darkened the two that did not.
+export const STATUS_COLORS = {
   open: '#c0392b',
-  remediating: '#d68910',
-  resolved: '#1e8449',
+  remediating: '#8a5a00',
+  resolved: '#1e7a43',
   escalated: '#7d3c98',
-  rolled_back: '#b9770e',
+  rolled_back: '#8a5a00',
 };
+
+/**
+ * Everything in the store can come from a platform's health document (check
+ * keys, messages, reasons), so every value is escaped before it reaches HTML
+ * (EA-3, S-07). Links are kept only when they are https.
+ */
+export function esc(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function link(url) {
+  return /^https:\/\/[^\s"'<>]+$/.test(String(url ?? '')) ? `<a href="${esc(url)}">${esc(url)}</a>` : esc(url);
+}
+
+function table(caption, headers, rows) {
+  return `<table>
+<caption>${esc(caption)}</caption>
+<thead><tr>${headers.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead>
+<tbody>
+${rows.join('\n')}
+</tbody>
+</table>`;
+}
 
 /**
  * Render the guardian dashboard as one self-contained HTML file.
  */
 export function renderHtml(summary) {
   const t = summary.totals;
-  const stat = (label, value) => `<div class="stat"><div class="v">${value ?? '--'}</div><div class="l">${label}</div></div>`;
+  const stat = (label, value) => `<div class="stat"><div class="v">${esc(value ?? '--')}</div><div class="l">${esc(label)}</div></div>`;
   const row = (incident) => `<tr>
-    <td><code>${incident.incident_uid}</code></td>
-    <td>${incident.platform}</td>
-    <td><code>${incident.signature}</code></td>
-    <td>${incident.severity}</td>
-    <td><span class="badge" style="background:${STATUS_COLORS[incident.status] ?? '#555'}">${incident.status}</span></td>
-    <td>${incident.attempts}</td>
-    <td>${incident.first_seen}</td>
+    <td><code>${esc(incident.incident_uid)}</code></td>
+    <td>${esc(incident.platform)}</td>
+    <td><code>${esc(incident.signature)}</code></td>
+    <td>${esc(incident.severity)}</td>
+    <td><span class="badge" style="background:${STATUS_COLORS[incident.status] ?? '#555'}">${esc(incident.status)}</span></td>
+    <td>${esc(incident.attempts)}</td>
+    <td>${esc(incident.first_seen)}</td>
   </tr>`;
 
   return `<!doctype html>
@@ -88,21 +117,24 @@ export function renderHtml(summary) {
 <style>
   :root { color-scheme: light; }
   body { font-family: ui-sans-serif, system-ui, sans-serif; margin: 2rem; background: #f6f4ef; color: #1c1c1c; }
-  h1 { margin: 0 0 .25rem; } .sub { color: #666; margin-bottom: 2rem; }
+  h1 { margin: 0 0 .25rem; } .sub { color: #595959; margin-bottom: 2rem; }
   .stats { display: flex; flex-wrap: wrap; gap: 1rem; margin-bottom: 2rem; }
   .stat { background: #fff; border: 1px solid #e3ded2; border-radius: 8px; padding: 1rem 1.5rem; min-width: 8rem; }
-  .stat .v { font-size: 1.8rem; font-weight: 700; } .stat .l { color: #777; font-size: .85rem; }
+  .stat .v { font-size: 1.8rem; font-weight: 700; } .stat .l { color: #595959; font-size: .85rem; }
   table { border-collapse: collapse; width: 100%; background: #fff; border: 1px solid #e3ded2; border-radius: 8px; overflow: hidden; }
+  caption { text-align: left; font-weight: 600; padding: .5rem .75rem; }
   th, td { text-align: left; padding: .5rem .75rem; border-bottom: 1px solid #eee9dd; font-size: .9rem; }
   th { background: #efe9da; }
   .badge { color: #fff; border-radius: 4px; padding: .1rem .5rem; font-size: .8rem; }
   code { font-size: .85em; }
   section { margin-bottom: 2.5rem; overflow-x: auto; }
+  a:focus-visible { outline: 2px solid #1c1c1c; outline-offset: 2px; }
 </style>
 </head>
 <body>
+<main>
 <h1>Dot Guardian</h1>
-<div class="sub">Autonomous production guardian &middot; generated ${summary.generated_at}</div>
+<p class="sub">Production guardian &middot; generated ${esc(summary.generated_at)}</p>
 <div class="stats">
   ${stat('Active incidents', t.active)}
   ${stat('Resolved', t.resolved)}
@@ -115,36 +147,29 @@ export function renderHtml(summary) {
 </div>
 <section>
 <h2>Circuit breakers</h2>
-${summary.breakers.length === 0 ? '<p>All closed.</p>' : `<table><tr><th>Platform</th><th>State</th><th>Consecutive failures</th><th>Opened</th><th>Reason</th></tr>${summary.breakers.map((breaker) => `<tr><td>${breaker.platform}</td><td>${breaker.state}</td><td>${breaker.consecutive_failures}</td><td>${breaker.opened_at ?? ''}</td><td>${breaker.reason ?? ''}</td></tr>`).join('')}</table>`}
+${summary.breakers.length === 0 ? '<p>All closed.</p>' : table('Circuit breaker per platform', ['Platform', 'State', 'Consecutive failures', 'Opened', 'Reason'],
+    summary.breakers.map((breaker) => `<tr><td>${esc(breaker.platform)}</td><td>${esc(breaker.state)}</td><td>${esc(breaker.consecutive_failures)}</td><td>${esc(breaker.opened_at)}</td><td>${esc(breaker.reason)}</td></tr>`))}
 </section>
 <section>
 <h2>Recent incidents</h2>
-<table>
-<tr><th>Incident</th><th>Platform</th><th>Signature</th><th>Severity</th><th>Status</th><th>Attempts</th><th>First seen</th></tr>
-${summary.recent.map(row).join('\n')}
-</table>
+${table('Most recent incidents, newest first', ['Incident', 'Platform', 'Signature', 'Severity', 'Status', 'Attempts', 'First seen'], summary.recent.map(row))}
 </section>
 <section>
 <h2>Most recurring signatures</h2>
-<table>
-<tr><th>Signature</th><th>Occurrences</th></tr>
-${summary.top_signatures.map(([signature, count]) => `<tr><td><code>${signature}</code></td><td>${count}</td></tr>`).join('\n')}
-</table>
+${table('Signatures by number of incidents', ['Signature', 'Occurrences'],
+    summary.top_signatures.map(([signature, count]) => `<tr><td><code>${esc(signature)}</code></td><td>${esc(count)}</td></tr>`))}
 </section>
 <section>
 <h2>Recent deployments</h2>
-<table>
-<tr><th>Platform</th><th>Kind</th><th>Workflow</th><th>Incident</th><th>Triggered</th></tr>
-${summary.recent_deployments.map((deployment) => `<tr><td>${deployment.platform}</td><td>${deployment.kind}</td><td>${deployment.workflow ?? ''}</td><td><code>${deployment.incident_uid ?? ''}</code></td><td>${deployment.triggered_at}</td></tr>`).join('\n')}
-</table>
+${table('Deployments the guardian triggered', ['Platform', 'Kind', 'Workflow', 'Incident', 'Triggered'],
+    summary.recent_deployments.map((deployment) => `<tr><td>${esc(deployment.platform)}</td><td>${esc(deployment.kind)}</td><td>${esc(deployment.workflow)}</td><td><code>${esc(deployment.incident_uid)}</code></td><td>${esc(deployment.triggered_at)}</td></tr>`))}
 </section>
 <section>
 <h2>Escalations &amp; recommendations</h2>
-<table>
-<tr><th>Platform</th><th>Incident</th><th>Reason</th><th>Issue</th><th>Raised</th></tr>
-${summary.recent_escalations.map((escalationRow) => `<tr><td>${escalationRow.platform}</td><td><code>${escalationRow.incident_uid}</code></td><td>${escalationRow.reason}</td><td>${escalationRow.issue_url ? `<a href="${escalationRow.issue_url}">${escalationRow.issue_url}</a>` : ''}</td><td>${escalationRow.raised_at}</td></tr>`).join('\n')}
-</table>
+${table('Issues the guardian raised', ['Platform', 'Incident', 'Reason', 'Issue', 'Raised'],
+    summary.recent_escalations.map((escalationRow) => `<tr><td>${esc(escalationRow.platform)}</td><td><code>${esc(escalationRow.incident_uid)}</code></td><td>${esc(escalationRow.reason)}</td><td>${link(escalationRow.issue_url)}</td><td>${esc(escalationRow.raised_at)}</td></tr>`))}
 </section>
+</main>
 </body>
 </html>`;
 }
@@ -154,4 +179,20 @@ export function writeReport(store, outPath, now = new Date()) {
   mkdirSync(dirname(outPath), { recursive: true });
   writeFileSync(outPath, renderHtml(summary));
   return summary;
+}
+
+/**
+ * What a poll may print to a PUBLIC Actions log (EA-3, S-05): per platform its
+ * overall status and counts, never check names, incident ids, issue links or
+ * error text. The detail is in Dot.Memory and in the issues.
+ */
+export function publicSummary(summary) {
+  const lines = summary.map((p) => {
+    const active = p.opened + p.ongoing;
+    const failed = (p.actions ?? []).filter((a) => a.error || a.issue_error).length;
+    return `${p.platform}: ${p.reachable ? p.status : 'unreachable'}, ${active} active (${p.opened} new), ${p.resolved} resolved${failed ? `, ${failed} action(s) failed` : ''}`;
+  });
+  const active = summary.reduce((n, p) => n + p.opened + p.ongoing, 0);
+  lines.push(`total: ${summary.length} platform(s), ${active} active incident(s)`);
+  return lines.join('\n');
 }

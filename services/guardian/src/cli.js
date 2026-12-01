@@ -7,7 +7,7 @@ import { loadManifests } from './registry.js';
 import { openStore, listIncidents, listEscalations, breakerFor, resetBreaker } from './store.js';
 import { runPoll } from './guardian.js';
 import { memoryConfig, flush } from './memory-client.js';
-import { writeReport, summarize } from './report.js';
+import { writeReport, summarize, publicSummary } from './report.js';
 import { planBacklogCleanup } from './issues.js';
 
 const execFileAsync = promisify(execFile);
@@ -70,8 +70,12 @@ async function main() {
 
   if (command === 'poll') {
     const { store, manifests } = loadContext(argv);
-    const summary = await runPoll({ store, manifests, run, log: console.error });
-    console.log(JSON.stringify(summary, null, 2));
+    // In a public Actions log (GUARDIAN_PUBLIC_LOG=1) print counts only and
+    // keep the policy lines; per-incident lines and the full JSON stay local.
+    const publicLog = process.env.GUARDIAN_PUBLIC_LOG === '1';
+    const log = publicLog ? (line) => { if (String(line).startsWith('policy:')) console.error(line); } : console.error;
+    const summary = await runPoll({ store, manifests, run, log });
+    console.log(publicLog ? publicSummary(summary) : JSON.stringify(summary, null, 2));
     const anyActive = summary.some((platform) => platform.opened + platform.ongoing > 0 || !platform.reachable);
     return anyActive ? 1 : 0;
   }
