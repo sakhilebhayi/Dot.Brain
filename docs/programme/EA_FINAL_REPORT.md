@@ -94,6 +94,17 @@ reviewer on run 46689904733).
 | R-13 | Low | Kill switch read once per poll (a running poll finishes) | Documented in the runbook. |
 | R-14 | Note | With no guardian-verified fix, level 3 can never act ("safe, but the feature is dead") | Documented as an owner decision for when a level is raised. |
 
+**Third check (read-only verifier on the EA-8 fixes, with reproduction scripts):** R-1 and R-3 to R-9 accepted
+as fixed and retested; 138/138 tests. It found:
+
+| # | Severity | Finding | Done |
+| --- | --- | --- | --- |
+| V-1 | Medium | The R-2 fix used a 60-minute clock: with polls over an hour apart (Worker dead), a continuing sev1 re-alarmed every poll | Fixed: an escalated incident is stale only if a poll ran after it was last seen failing, however far apart polls are. Test: four polls 70 minutes apart, one incident, one alarm. |
+| V-2 | Low | Two raw check keys could clean to one name and a healthy twin hide a critical | Fixed: the worse status wins. Test. |
+| V-3 | Low (latent at level 2) | A superseded incident restarts the attempt counter | Accepted: after V-1 a supersede only follows a poll that saw the check not failing, so the new incident is a new failure. |
+| V-4 | Low | A superseded incident whose signature differs from the new one leaves its issue for the manual clean-up | Accepted; covered by owner item 3. |
+| V-5 | Low | Repeated alarm every poll while issue creation fails | By design (a human must know); the run log names the platform. |
+
 ## 5. Outstanding risks and owner items (exact actions; none claimed as done)
 
 1. **S-02 Re-issue `GUARDIAN_GH_TOKEN` as Issues: read and write only** on the 11 enrolled repos, then

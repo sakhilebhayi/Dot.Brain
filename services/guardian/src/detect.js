@@ -20,13 +20,19 @@ import { normalizeChecks, SYNTHETIC_CHECK_KEYS } from './health.js';
 const INFRASTRUCTURE_CHECKS = ['availability', 'database'];
 
 /**
- * An escalated incident not seen failing for this long is over, even if no
+ * An escalated incident is over when a poll has run SINCE it was last seen
+ * failing -- i.e. the previous poll saw the check not failing -- even if no
  * healthy poll closed it (EA-8). Without this, escalated rows left by the
- * pre-EA-5 flood would absorb a NEW outage of the same check: it would be
- * "already open" and raise no alarm. It is marked `superseded` (quietly: its
- * issue is left alone, the new incident reuses it) and a new incident opens.
+ * pre-EA-5 flood would absorb a NEW outage of the same check ("already open",
+ * no alarm). Tied to polls, not to the clock: a continuing outage polled
+ * hours apart (Worker dead, throttled schedule) stays ONE incident and one
+ * alarm. It is marked `superseded` (quietly: its issue is left alone, the new
+ * incident reuses it) and a new incident opens.
  */
-export const STALE_ESCALATION_MS = 60 * 60 * 1000;
+export function isStaleEscalation(incident, previousPollAt) {
+  if (!incident || incident.status !== 'escalated' || !previousPollAt) return false;
+  return Date.parse(incident.last_seen) < Date.parse(previousPollAt);
+}
 
 export function severityFor(checkKey, status) {
   if (status === 'critical') {
@@ -69,7 +75,7 @@ export function reconcile(store, manifest, healthResult, now = new Date(), optio
     let active = activeIncidentForCheck(store, manifest.platform, checkKey);
 
     if (check.status === 'critical' || check.status === 'warning') {
-      if (active && active.status === 'escalated' && now.getTime() - Date.parse(active.last_seen) > STALE_ESCALATION_MS) {
+      if (isStaleEscalation(active, options.previousPollAt)) {
         for (const stale of owningIncidentsForCheck(store, manifest.platform, checkKey)) {
           setIncidentStatus(store, stale.incident_uid, 'superseded', now);
         }

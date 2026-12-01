@@ -22,6 +22,7 @@ import {
   setIncidentStatus,
   touchIncident,
   recordReachability,
+  reachabilityFor,
   recordVerifiedFix,
   verifiedFixesFor,
   stateCreatedAt,
@@ -91,6 +92,10 @@ export async function runPoll({
     const health = await fetchHealth(manifest, fetchImpl, env);
     // Record the outcome BEFORE reconciling: the streak that gates an
   // availability incident has to include the poll being reconciled.
+  // When this platform was last polled, read BEFORE this poll is recorded:
+  // an escalated incident is over only if a poll ran after it was last seen
+  // failing (EA-8), however far apart the polls are.
+  const previousPollAt = reachabilityFor(store, manifest.platform).last_seen_at;
   const reachability = recordReachability(store, manifest.platform, {
     ok: health.reachable,
     kind: health.reachable ? null : (health.kind ?? 'unreachable'),
@@ -101,6 +106,7 @@ export async function runPoll({
     failureStreak: reachability.streak,
     failureElapsedMs: reachability.elapsedMs,
     availabilityWindowMs: (manifest.availability_window_s ?? 600) * 1000,
+    previousPollAt,
   });
     const actions = [];
 

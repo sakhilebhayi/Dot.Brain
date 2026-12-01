@@ -163,11 +163,15 @@ export function normalizeChecks(healthResult, {
     // A check key reaches issue titles, tables and the GitHub search query, so
     // it is reduced to a plain identifier (EA-8): no spaces, quotes, @mentions.
     const key = sanitizeCheckKey(rawKey);
-    normalized[key] = {
+    const entry = {
       status: VALID_STATUSES.includes(check?.status) ? check.status : 'unknown',
       message: typeof check?.message === 'string' ? check.message : '',
       metrics: typeof check?.metrics === 'object' && check.metrics !== null ? check.metrics : {},
     };
+    // Two raw keys can clean to the same identifier (EA-8): keep the worse
+    // status, so a healthy twin cannot hide a critical one.
+    const RANK = { healthy: 0, unknown: 1, warning: 2, critical: 3 };
+    if (!normalized[key] || RANK[entry.status] > RANK[normalized[key].status]) normalized[key] = entry;
   }
   return normalized;
 }

@@ -87,7 +87,7 @@ async function main() {
     // on it (once per incident), which is what emails the owner (EA-5).
     const sev1 = newSev1Escalations(summary);
     if (sev1.length > 0) {
-      console.error(`SEV1: ${sev1.length} new sev1 escalation(s) on ${[...new Set(sev1.map((e) => e.platform))].join(', ')} -- see the guardian issue(s) on those repositories.`);
+      console.error(`SEV1: ${sev1.length} new sev1 escalation(s) on ${[...new Set(sev1.map((e) => e.platform))].join(', ')} -- see the guardian issue(s) on those repositories, or this run's log if an issue could not be opened.`);
       return 3;
     }
     const anyActive = summary.some((platform) => platform.opened + platform.ongoing > 0 || !platform.reachable);

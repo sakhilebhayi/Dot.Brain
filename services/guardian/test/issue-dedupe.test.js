@@ -325,6 +325,9 @@ test('legacy escalated rows cannot absorb a new outage, and a recovery clears th
     insertIncident(w.store, { incident_uid: `old-${i}`, platform: 'dot-mines', check_key: 'database', signature: 'dot-mines:database:critical', severity: 'sev1', detail: {} }, new Date('2026-11-23T10:00:00Z'));
     setIncidentStatus(w.store, `old-${i}`, 'escalated', new Date('2026-11-23T10:00:00Z'));
   }
+  // The guardian has been polling since (production always has a previous poll).
+  const { recordReachability } = await import('../src/store.js');
+  recordReachability(w.store, 'dot-mines', { ok: true, at: new Date('2026-12-01T11:55:00Z') });
   // A NEW outage now: a fresh incident, a fresh alarm.
   w.set({ database: { status: 'critical' } });
   const outage = await w.poll();
@@ -358,4 +361,25 @@ test('platform check keys are reduced to plain identifiers before they reach tit
   assert.equal(sanitizeCheckKey('Queue "x" @owner'), 'queue__x___owner');
   assert.equal(sanitizeCheckKey(''), 'unnamed_check');
   assert.equal(sanitizeCheckKey('a'.repeat(100)).length, 64);
+});
+
+test('a continuing sev1 polled hours apart stays ONE incident and ONE alarm (EA-8 verifier, slow polls)', async () => {
+  const { listIncidents } = await import('../src/store.js');
+  const { newSev1Escalations } = await import('../src/report.js');
+  const w = world({ checks: { database: { status: 'critical' } } });
+  let alarms = 0;
+  for (let i = 0; i < 4; i += 1) {
+    alarms += newSev1Escalations(await w.poll()).length;
+    w.advance(70 * MIN); // the Worker died: polls are 70 minutes apart
+  }
+  assert.equal(alarms, 1);
+  assert.equal(listIncidents(w.store).length, 1);
+});
+
+test('two raw check keys that clean to the same name keep the worse status (EA-8 verifier)', async () => {
+  const { normalizeChecks } = await import('../src/health.js');
+  const checks = normalizeChecks({ reachable: true, status: 'critical', checks: {
+    'Queue-Depth': { status: 'critical' }, queue_depth: { status: 'healthy' },
+  } });
+  assert.equal(checks.queue_depth.status, 'critical');
 });
