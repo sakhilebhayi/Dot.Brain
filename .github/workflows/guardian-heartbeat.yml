@@ -1,0 +1,61 @@
+name: Guardian Heartbeat
+
+# Who watches the watcher (EA-5, N-02). Hourly and read-only: fails when the
+# guardian has stopped polling, or when its Cloudflare Worker clock has died
+# (then only GitHub's throttled schedule fallback runs, hours apart, and
+# nothing used to say so). A failed scheduled run is emailed by GitHub, so
+# this failing is the alarm. A kill switch set to stop is reported, not
+# failed: stopping was the owner's decision.
+on:
+  schedule:
+    - cron: '41 * * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  heartbeat:
+    name: guardian is polling
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the newest polls
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          KILL_SWITCH: ${{ vars.GUARDIAN_KILL_SWITCH }}
+          MAX_AGE_MIN: '30'
+        run: |
+          set -euo pipefail
+          now=$(date -u +%s)
+          runs=$(gh run list -R "$REPO" -w guardian-cron.yml -L 40 --json createdAt,event,conclusion,status)
+          last_ok=$(jq -r '[.[] | select(.conclusion=="success" or .conclusion=="failure")][0].createdAt // empty' <<<"$runs")
+          dispatched=$(jq --argjson now "$now" '[.[] | select(.event=="workflow_dispatch") | select(($now - (.createdAt | fromdateiso8601)) <= 3600)] | length' <<<"$runs")
+          {
+            echo "## Guardian heartbeat"
+            echo
+            echo "| Check | Value |"
+            echo "| --- | --- |"
+            echo "| Newest finished poll | ${last_ok:-none} |"
+            echo "| Worker-dispatched polls in the last hour | $dispatched |"
+            echo "| Kill switch | ${KILL_SWITCH:-off} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          case "$(echo "${KILL_SWITCH:-}" | tr '[:upper:]' '[:lower:]' | xargs)" in
+            ''|off|run|observe) ;;
+            *) echo "::notice::Kill switch is '${KILL_SWITCH}': the guardian is stopped on purpose."; exit 0 ;;
+          esac
+          fail=0
+          if [ -z "$last_ok" ]; then
+            echo "::error::No finished guardian poll in the last 40 runs."; fail=1
+          else
+            age=$(( (now - $(date -u -d "$last_ok" +%s)) / 60 ))
+            if [ "$age" -gt "$MAX_AGE_MIN" ]; then
+              echo "::error::The newest finished guardian poll is ${age} min old (limit ${MAX_AGE_MIN}). The guardian is not polling."; fail=1
+            fi
+          fi
+          if [ "$dispatched" -eq 0 ]; then
+            echo "::error::No Worker-dispatched poll in the last hour: the Cloudflare Worker dot-guardian-trigger has stopped (or its GitHub token expired). Only the throttled schedule fallback is running."; fail=1
+          fi
+          exit "$fail"

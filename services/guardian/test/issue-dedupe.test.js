@@ -249,3 +249,17 @@ test('the committed manifests validate, including their acknowledgements', async
   }
   assert.ok(readFileSync(new URL('../src/issues.js', import.meta.url), 'utf8').includes('REOPEN_WINDOW_MS'));
 });
+
+test('a sustained sev1 is ONE incident and ONE issue for the whole outage, closed on recovery (F-01 root cause)', async () => {
+  const { listIncidents } = await import('../src/store.js');
+  const w = world({ checks: { database: { status: 'critical' } } });
+  for (let i = 0; i < 10; i += 1) { await w.poll(); w.advance(5 * MIN); }
+  assert.equal(listIncidents(w.store).length, 1, 'ten polls of the same outage, one incident');
+  assert.equal(w.gh.issues.length, 1);
+  assert.equal(w.gh.ops.filter((op) => op === 'create').length, 1);
+  assert.equal(w.gh.ops.filter((op) => op === 'comment').length, 0, 'not even a comment per poll');
+  w.set({ database: { status: 'healthy' } });
+  await w.poll();
+  assert.equal(listIncidents(w.store)[0].status, 'resolved');
+  assert.equal(w.gh.issues[0].state, 'CLOSED');
+});

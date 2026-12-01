@@ -10,6 +10,7 @@ import {
   recordVerifiedFix,
   setStateCreatedAt,
 } from '../src/store.js';
+import { newSev1Escalations } from '../src/report.js';
 import { fakeFetch, fakeRun, healthDoc, jsonResponse, manifest, noSleep, tempStore } from './helpers.js';
 
 const ENV = {
@@ -76,6 +77,11 @@ test('scenario: database down -> sev1 incident, escalated to a human, no code ch
   assert.equal(run.find('workflow run').length, 0, 'no deploy for an infrastructure incident');
   assert.equal(run.find('issue create').length, 1);
   assert.ok(w.memoryWrites.some((write) => write.status === 'escalated'));
+
+  // EA-5: the first poll fails the run (the owner's email); the next does not repeat it.
+  assert.equal(newSev1Escalations(summary).length, 1);
+  const again = await runPoll(pollDeps(store, w, run));
+  assert.equal(newSev1Escalations(again).length, 0);
 });
 
 test('scenario: Bell sync stale at level 3 with known fix -> auto redeploy, verify, resolve, record', async () => {
