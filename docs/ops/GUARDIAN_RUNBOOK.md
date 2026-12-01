@@ -114,8 +114,10 @@ Before EA-1 the guardian opened one issue per incident. To plan the clean-up (pr
 cd services/guardian && node src/cli.js dedupe-backlog
 ```
 
-`--apply` closes the duplicates (never deletes), keeping the oldest open issue per signature, one
-call per second. Run it only on the owner's word.
+`--apply` closes the duplicates as "not planned" (never deletes), keeping the oldest open issue per
+signature, and comments once on each kept issue with the list it closed. Closes are paced at 1.2 s and
+carry no comment each (GitHub limits comments much more tightly). It stops at the first error;
+re-running re-plans from what is still open. Run it only on the owner's word.
 
 ## 9. Redeploying the Worker
 
