@@ -4,7 +4,7 @@
 **Programme run:** 2026-12-01, by owner order ("merge #44, start EA-1 and continue until everything is done").
 **Independent re-score:** two fresh reviewers, who had not written the code, read the tree at `9c93ecf`
 (everything through EA-7), ran every test suite and checked live production evidence. Their scores stand
-below as given. Their defects were then fixed in EA-8 (`#52`), so the post-review fixes are marked
+below as given. Their defects were then fixed in EA-8 (`#53`), so the post-review fixes are marked
 **fixed and retested** (by tests, and by a third, read-only check of the fixes, section 4), not as
 re-scored.
 
@@ -69,7 +69,7 @@ were not raised for it.
 | EA-5 | #49 | N-01, N-02, O-03, O-04, F-01 root cause | Escalated incidents keep their check; sev1 fails the run (owner email); heartbeat; runbook |
 | EA-6 | #50 | S-08 | SHA-pinned actions, no persisted credentials, Dependabot, `SECURITY.md` |
 | EA-7 | #51 | S-11..S-16, Q-04 (collector) | Tokens bound to hosts, gated intelligence loop, fenced research extraction, honest insight gates |
-| EA-8 | #52 | Reviewer findings | See section 4 |
+| EA-8 | #53 | Reviewer findings | See section 4 |
 
 Live checks after merge: the 15:55 UTC poll after EA-1 showed the acknowledged Mines and Central checks as
 `observe` with no new issues and no errors; the public log after EA-3 shows counts only (confirmed by the

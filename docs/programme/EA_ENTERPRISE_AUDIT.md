@@ -237,7 +237,7 @@ backups paused until the ecosystem is complete (Dot.Brain holds no host data); a
 
 ## 6. Progress (2026-12-01)
 
-All phases EA-1 to EA-8 were built and merged on green CI on 2026-12-01, by owner order (#45 to #52).
+All phases EA-1 to EA-8 were built and merged on green CI on 2026-12-01, by owner order (#45 to #53).
 A merge to `main` is Dot.Brain's deploy. The independent re-score is **6.6 / 10**. Per-phase results,
 the reviewers' findings, and the remaining owner items are in [`EA_FINAL_REPORT.md`](EA_FINAL_REPORT.md).
 
