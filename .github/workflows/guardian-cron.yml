@@ -71,6 +71,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GUARDIAN_GH_TOKEN }}
           GUARDIAN_KILL_SWITCH: ${{ vars.GUARDIAN_KILL_SWITCH }}
           GUARDIAN_AUTONOMY_ALLOW: ${{ vars.GUARDIAN_AUTONOMY_ALLOW }}
+          # This repository is public: the log carries counts only (EA-3).
+          GUARDIAN_PUBLIC_LOG: '1'
           # Long-term operational memory (ops-incident archive + recall).
           # The URL is public knowledge; the token is a Sanctum service
           # token for the guardian user on Dot.Memory. The guardian runs

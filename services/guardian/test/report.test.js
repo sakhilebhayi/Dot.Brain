@@ -70,3 +70,48 @@ test('writeReport renders a self-contained html dashboard', () => {
   assert.match(html, /github\.com\/x\/issues\/1/);
   assert.doesNotMatch(html, /<script src=|https:\/\/cdn/);
 });
+
+test('the dashboard escapes everything a platform could have written (EA-3, S-07)', async () => {
+  const { renderHtml } = await import('../src/report.js');
+  const evil = '<img src=x onerror=alert(1)>';
+  const html = renderHtml({
+    generated_at: 'now',
+    totals: { active: 1, resolved: 0, auto_fixed: 0, escalated: 0, rollbacks: 0, deployments: 0, success_rate: null, mttr_minutes: null },
+    breakers: [{ platform: 'p', state: 'open', consecutive_failures: 2, opened_at: 'x', reason: evil }],
+    recent: [{ incident_uid: 'u', platform: 'p', signature: `p:${evil}:critical`, severity: 'sev2', status: 'open', attempts: 0, first_seen: 'x' }],
+    top_signatures: [[evil, 1]],
+    recent_deployments: [],
+    recent_escalations: [{ platform: 'p', incident_uid: 'u', reason: evil, issue_url: 'javascript:alert(1)', raised_at: 'x' }],
+  });
+  assert.ok(!html.includes('<img'), 'no raw tag survives');
+  assert.ok(!html.includes('href="javascript:'), 'only https links are linked');
+  assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.match(html, /<caption>/);
+  assert.match(html, /<th scope="col">/);
+});
+
+test('every status badge keeps white text at WCAG AA contrast', async () => {
+  const { STATUS_COLORS } = await import('../src/report.js');
+  const lum = (hex) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  for (const [status, hex] of Object.entries(STATUS_COLORS)) {
+    const ratio = 1.05 / (lum(hex) + 0.05);
+    assert.ok(ratio >= 4.5, `${status} ${hex} is ${ratio.toFixed(2)}:1`);
+  }
+});
+
+test('the public poll summary carries counts, never check names, incident ids or links (EA-3, S-05)', async () => {
+  const { publicSummary } = await import('../src/report.js');
+  const text = publicSummary([
+    { platform: 'dot-mines', reachable: true, status: 'critical', opened: 1, ongoing: 2, resolved: 0,
+      actions: [{ incident_uid: 'grd-dot-mines-1', action: 'recommend', issue: 'https://github.com/x/issues/1' }, { incident_uid: 'grd-2', error: 'boom secret-ish detail' }] },
+    { platform: 'dot-docs', reachable: false, status: 'unreachable', opened: 0, ongoing: 0, resolved: 1, actions: [] },
+  ]);
+  assert.match(text, /dot-mines: critical, 3 active \(1 new\), 0 resolved, 1 action\(s\) failed/);
+  assert.match(text, /dot-docs: unreachable/);
+  assert.match(text, /total: 2 platform\(s\), 3 active incident\(s\)/);
+  for (const leak of ['grd-', 'github.com', 'boom', 'recommend']) assert.ok(!text.includes(leak), leak);
+});
