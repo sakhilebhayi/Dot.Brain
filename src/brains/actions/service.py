@@ -39,7 +39,7 @@ class ConnectWorkExecutor:
         self.connect = connect
 
     async def execute(self, person: Person, action: PreparedAction) -> dict[str, Any]:
-        token = await self.connect.on_behalf(person_uuid=person.uuid, company_uuid=person.company_uuid, audience=action.platform, scope="work.create")
+        token = await self.connect.on_behalf(person, audience=action.platform, scope="work.create")
         body = {
             "source": f"brain:action:{action.id}",
             "title": action.title[:255],

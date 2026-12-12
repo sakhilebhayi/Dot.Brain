@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Literal
 
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
@@ -92,6 +93,11 @@ def create_app(services: Services | None = None) -> FastAPI:
 
     app = FastAPI(title="Dot.Brains", version="0.1.0", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.services = services or build_services(get_settings())
+    origins = app.state.services.settings.cors_origins
+    if origins:
+        # InfoDot's page calls Brains from the person's browser with a short-lived bearer token; no cookies are involved.
+        app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST"],
+                           allow_headers=["Authorization", "Content-Type"], allow_credentials=False, max_age=600)
 
     def svc(request: Request) -> Services:
         return request.app.state.services

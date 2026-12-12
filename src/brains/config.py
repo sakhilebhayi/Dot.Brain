@@ -65,6 +65,9 @@ class Settings(BaseSettings):
     executable_platforms: list[str] = Field(default_factory=lambda: ["tasks"])
 
     # Limits
+    # Browser origins that may call /v1 directly (InfoDot's ask screen). Bearer tokens only, never cookies.
+    cors_origins: list[str] = Field(default_factory=list)
+
     max_question_chars: int = 4000
     requests_per_person_per_minute: int = 20
     daily_token_budget_per_business: int = 400_000

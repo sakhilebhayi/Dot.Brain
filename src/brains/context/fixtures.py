@@ -24,13 +24,15 @@ def load_catalogue() -> list[dict]:
 
 def catalogue_source(catalogue: list[dict], maturity: Maturity, as_of: datetime) -> Source | None:
     """The process templates that fit this business's maturity, with the platform that runs each step."""
-    fitting = [t for t in catalogue if maturity.value in t.get("for", [])]
+    # InfoDot sends only the templates that fit the business (`fits`); the fixtures list the maturities each fits.
+    fitting = [t for t in catalogue if t.get("fits") or maturity.value in t.get("for", [])]
     if not fitting:
         return None
     lines = []
     for t in fitting:
         lines.append(f"{t['name']} ({t['level']}):")
-        lines += [f"  - {st['step']} -> platform {st['platform']}, kind {st['kind']}" for st in t["steps"]]
+        lines += [f"  - {st['step']}" + (f" -> platform {st['platform']}" if st.get("platform") else "") + (f", kind {st['kind']}" if st.get("kind") else "")
+                  for st in t["steps"]]
     return Source(id="infodot:catalogue", title="Process templates that fit this business", platform="infodot",
                   trust=Trust.ESTABLISHED, as_of=as_of, content="\n".join(lines))
 

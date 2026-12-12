@@ -24,7 +24,7 @@ class InfoDotContext:
         self.connect = connect
 
     async def load(self, person: Person) -> LoadedContext:
-        token = await self.connect.on_behalf(person_uuid=person.uuid, company_uuid=person.company_uuid, audience="infodot", scope="context.read")
+        token = await self.connect.on_behalf(person, audience="infodot", scope="context.read")
         url = f"{self.connect.platform_url('infodot')}/api/connect/v1/companies/{person.company_uuid}/brain-context"
         response = await self.connect.http.get(url, headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
         if response.status_code == 404:
@@ -56,7 +56,7 @@ class InfoDotContext:
     async def _summaries(self, person: Person, platforms: list[str]) -> tuple[list[Source], list[str]]:
         async def one(platform: str) -> Source | None:
             try:
-                token = await self.connect.on_behalf(person_uuid=person.uuid, company_uuid=person.company_uuid, audience=platform, scope="summary.read")
+                token = await self.connect.on_behalf(person, audience=platform, scope="summary.read")
                 r = await self.connect.http.get(f"{self.connect.platform_url(platform)}/api/connect/v1/summary",
                                                 headers={"Authorization": f"Bearer {token}"}, timeout=6.0)
                 if r.status_code != 200:
