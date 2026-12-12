@@ -49,6 +49,7 @@ class Settings(BaseSettings):
     embedding_dimensions: int = 1024
 
     ollama_url: str = "http://localhost:11434"
+    ollama_num_ctx: int = 16384
     ollama_timeout_seconds: float = 300.0
     anthropic_api_key: SecretStr | None = None
 

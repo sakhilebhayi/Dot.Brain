@@ -10,7 +10,7 @@ services:
     restart: unless-stopped
     ports: ["80:80", "443:443"]
     environment:
-      BRAINS_DOMAIN: ${BRAINS_DOMAIN:?set BRAINS_DOMAIN}
+      BRAINS_DOMAIN: ${BRAINS_DOMAIN:?set BRAINS_DOMAIN in deploy/.env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
@@ -22,7 +22,7 @@ services:
     image: dot-brains:${BRAINS_VERSION:-latest}
     build: { context: .., dockerfile: Dockerfile }
     restart: unless-stopped
-    env_file: [/etc/dot-brains/brains.env]
+    env_file: [/etc/dot-brains/brains.env]   # app role only; the owner DSN lives in owner.env
     environment:
       BRAINS_OLLAMA_URL: http://ollama:11434
     depends_on:
@@ -38,7 +38,7 @@ services:
   migrate:
     image: dot-brains:${BRAINS_VERSION:-latest}
     profiles: ["migrate"]
-    env_file: [/etc/dot-brains/brains.env]
+    env_file: [/etc/dot-brains/brains.env, /etc/dot-brains/owner.env]
     command: ["brains-migrate"]
     depends_on:
       postgres: { condition: service_healthy }
@@ -47,7 +47,7 @@ services:
   maintain:
     image: dot-brains:${BRAINS_VERSION:-latest}
     profiles: ["maintain"]
-    env_file: [/etc/dot-brains/brains.env]
+    env_file: [/etc/dot-brains/brains.env, /etc/dot-brains/owner.env]
     command: ["brains-maintain"]
     depends_on:
       postgres: { condition: service_healthy }

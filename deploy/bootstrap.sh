@@ -5,12 +5,17 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 install -d -m 700 /etc/dot-brains
+if [ ! -s .env ]; then
+  : "${BRAINS_DOMAIN:?first run: BRAINS_DOMAIN=brains.example.co.za ./bootstrap.sh}"
+  printf 'BRAINS_DOMAIN=%s\n' "$BRAINS_DOMAIN" > .env
+fi
 for f in pg_owner_password pg_app_password; do
   [ -s "/etc/dot-brains/$f" ] || (umask 077; openssl rand -hex 32 > "/etc/dot-brains/$f")
 done
 if [ ! -s /etc/dot-brains/brains.env ]; then
   install -m 600 brains.env.example /etc/dot-brains/brains.env
-  sed -i "s/CHANGE_ME_APP/$(cat /etc/dot-brains/pg_app_password)/; s/CHANGE_ME_OWNER/$(cat /etc/dot-brains/pg_owner_password)/; s/CHANGE_ME_long_random/$(openssl rand -hex 32)/" /etc/dot-brains/brains.env
+  sed -i "s/CHANGE_ME_APP/$(cat /etc/dot-brains/pg_app_password)/; s/CHANGE_ME_long_random/$(openssl rand -hex 32)/" /etc/dot-brains/brains.env
+  (umask 077; printf 'BRAINS_MIGRATE_DATABASE_URL=postgresql://brains_owner:%s@postgres:5432/brains\n' "$(cat /etc/dot-brains/pg_owner_password)" > /etc/dot-brains/owner.env)
   echo "Edit /etc/dot-brains/brains.env: set BRAINS_CONNECT_SECRET and the platform URLs, then run this again."
   exit 0
 fi

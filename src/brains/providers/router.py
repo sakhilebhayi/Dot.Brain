@@ -113,7 +113,7 @@ def build_providers(settings: Settings) -> dict[str, Provider]:
     from .mock import MockProvider
     from .ollama import OllamaProvider
 
-    providers: dict[str, Provider] = {"ollama": OllamaProvider(settings.ollama_url, settings.ollama_timeout_seconds)}
+    providers: dict[str, Provider] = {"ollama": OllamaProvider(settings.ollama_url, settings.ollama_timeout_seconds, num_ctx=settings.ollama_num_ctx)}
     used = {p for chain in (settings.workload_classify, settings.workload_reason, settings.workload_extract, settings.workload_embed) for p in (e.partition(":")[0] for e in chain)}
     if "anthropic" in used:
         from .anthropic_provider import AnthropicProvider

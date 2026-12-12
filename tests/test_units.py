@@ -135,6 +135,7 @@ async def test_ollama_generate_and_embed():
     assert g.data == {"summary": "hi"} and g.input_tokens == 120 and g.output_tokens == 30
     sent = json.loads(respx.calls[0].request.content)
     assert sent["format"] == {"type": "object"} and sent["stream"] is False
+    assert sent["options"]["num_ctx"] == 16384
     assert len(await p.embed("bge-m3", ["a", "b"])) == 2
 
 

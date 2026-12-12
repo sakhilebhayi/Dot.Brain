@@ -15,8 +15,10 @@ class OllamaProvider:
     name = "ollama"
     external = False
 
-    def __init__(self, base_url: str, timeout: float = 300.0, client: httpx.AsyncClient | None = None) -> None:
+    def __init__(self, base_url: str, timeout: float = 300.0, client: httpx.AsyncClient | None = None, num_ctx: int = 16384) -> None:
         self._client = client or httpx.AsyncClient(base_url=base_url, timeout=timeout)
+        # Ollama's default context is small; a full business prompt is ~6-10k tokens, so set it explicitly.
+        self.num_ctx = num_ctx
 
     async def generate_json(
         self, model: str, system: str, user: str, schema: dict[str, Any], max_tokens: int
@@ -26,7 +28,7 @@ class OllamaProvider:
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "format": schema,  # Ollama constrains the output to this JSON schema
             "stream": False,
-            "options": {"temperature": 0.2, "num_predict": max_tokens},
+            "options": {"temperature": 0.2, "num_predict": max_tokens, "num_ctx": self.num_ctx},
         }
         started = time.monotonic()
         try:

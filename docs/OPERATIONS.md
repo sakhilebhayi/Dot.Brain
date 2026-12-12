@@ -33,10 +33,11 @@ On a fresh Ubuntu 24.04 server, as root:
 
 1. Install Docker Engine and the compose plugin (Docker's own apt repository), git and openssl.
 2. `git clone` this repository to `/opt/dot-brains`.
-3. Point the DNS name (for example `brains.infodot.co.za`) at the server. `export BRAINS_DOMAIN=brains.infodot.co.za`.
-4. `cd /opt/dot-brains/deploy && ./bootstrap.sh`.
-   - **The first run** writes `/etc/dot-brains/brains.env` with generated database and Guardian secrets, then
-     stops. Fill in `BRAINS_CONNECT_SECRET` (the value InfoDot holds as `ECOSYSTEM_SECRET_BRAIN`) and the platform
+3. Point the DNS name (for example `brains.infodot.co.za`) at the server.
+4. `cd /opt/dot-brains/deploy && BRAINS_DOMAIN=brains.infodot.co.za ./bootstrap.sh`. The domain is saved to
+   `deploy/.env`, so later compose commands, timers and deploys find it.
+   - **The first run** writes `/etc/dot-brains/brains.env` (app role only) and `/etc/dot-brains/owner.env`
+     (owner role, given only to the migrate and maintain jobs, never to the API), then stops. Fill in `BRAINS_CONNECT_SECRET` (the value InfoDot holds as `ECOSYSTEM_SECRET_BRAIN`) and the platform
      URLs.
    - **The second run** builds, migrates, sets the app role's password, pulls the models, starts everything, and
      enables the nightly backup and maintenance timers.
@@ -47,8 +48,9 @@ On a fresh Ubuntu 24.04 server, as root:
    - `curl -fsS https://$BRAINS_DOMAIN/healthz`
    - `curl -fsS -H "Authorization: Bearer <guardian token>" https://$BRAINS_DOMAIN/guardian/health`. Every check
      should be healthy.
-   - Run the evaluation once against a staging database:
-     `docker compose run --rm -e BRAINS_ENVIRONMENT=staging api brains-eval`.
+   - Run the evaluation against a **separate** database, never the live one: it seeds test businesses and
+     writes ledger rows the app cannot remove. Create `brains_eval`, migrate it, then:
+     `docker compose run --rm -e BRAINS_ENVIRONMENT=staging -e BRAINS_CONTEXT_SOURCE=fixtures -e BRAINS_DATABASE_URL=postgresql://brains_app:<app password>@postgres:5432/brains_eval api brains-eval --out /tmp/eval`.
 8. **Monitoring:** enrol Brains with Guardian. Add `platforms/guardian/dot-brains.json` in Dot.Brain, with the
    health URL above and the token secret.
 
