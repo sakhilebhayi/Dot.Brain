@@ -1,7 +1,8 @@
-name: Deploy
+name: Dot.Brains deploy
 
 # Manual only. Needs repository secrets BRAINS_DEPLOY_HOST, BRAINS_DEPLOY_USER, BRAINS_DEPLOY_SSH_KEY and
-# BRAINS_DEPLOY_KNOWN_HOSTS, which exist only once the server does (docs/OPERATIONS.md).
+# BRAINS_DEPLOY_KNOWN_HOSTS, which exist only once the server does (brains/docs/OPERATIONS.md). The server holds a clone of
+# Dot.Brain with /opt/dot-brains linked to its brains/ folder, so a ref here is a Dot.Brain ref.
 on:
   workflow_dispatch:
     inputs:

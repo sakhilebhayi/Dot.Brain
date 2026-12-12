@@ -30,7 +30,7 @@ move to the server"). Every claim below says how it is known.
 | Anthropic provider | Code written against SDK 2.20.0; no API call made (no key, and external providers are off by default). |
 | InfoDot context client and platform summaries | Tested against InfoDot's real response shapes (`tests/test_infodot_context.py`); InfoDot's side is built on branch `feat/brains-connect`, not merged. |
 | Executing work in Dot.Tasks | dot-connect 0.5.0 accepts caller `brain` (InfoDot branch); Tasks needs it synced after InfoDot merges. |
-| Docker image, Compose stack, Caddy, backups, deploy with rollback | No Docker on this machine and no server. CI builds the image once the repo is on GitHub. |
+| Docker image, Compose stack, Caddy, backups, deploy with rollback | No Docker on this machine and no server. CI (Dot.Brain `.github/workflows/brains-tests.yml`) runs the tests and builds the image on every change to `brains/`. |
 
 ## Planned (needs owner decisions or other repositories)
 

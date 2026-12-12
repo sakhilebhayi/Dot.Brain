@@ -32,7 +32,9 @@ outside South Africa, which matters for POPIA. That is an owner decision. The co
 On a fresh Ubuntu 24.04 server, as root:
 
 1. Install Docker Engine and the compose plugin (Docker's own apt repository), git and openssl.
-2. `git clone` this repository to `/opt/dot-brains`.
+2. `git clone https://github.com/sakhilebhayi/Dot.Brain.git /opt/dot-brain`, then `ln -s /opt/dot-brain/brains /opt/dot-brains`.
+   The service lives in Dot.Brain's `brains/` folder; every path below (`/opt/dot-brains/deploy`, the systemd units) goes
+   through that link, and a deploy ref is a Dot.Brain ref.
 3. Point the DNS name (for example `brains.infodot.co.za`) at the server.
 4. `cd /opt/dot-brains/deploy && BRAINS_DOMAIN=brains.infodot.co.za ./bootstrap.sh`. The domain is saved to
    `deploy/.env`, so later compose commands, timers and deploys find it.
@@ -56,7 +58,7 @@ On a fresh Ubuntu 24.04 server, as root:
 
 ## Deploying a new version
 
-Use the GitHub Actions workflow **Deploy**, run by hand with a git ref. It runs `deploy/deploy.sh` on the server:
+Use Dot.Brain's GitHub Actions workflow **Dot.Brains deploy** (`.github/workflows/brains-deploy.yml`), run by hand with a git ref. It runs `deploy/deploy.sh` on the server:
 
 1. a backup
 2. checkout

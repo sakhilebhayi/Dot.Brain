@@ -1,0 +1,48 @@
+name: Dot.Brains tests
+
+# The Python business AI service under brains/ (its own Postgres with pgvector, its own image). Runs only when
+# brains/ or this file changes, so the Node services' checks are unaffected.
+on:
+  push:
+    branches: [main]
+    paths: ['brains/**', '.github/workflows/brains-*.yml']
+  pull_request:
+    paths: ['brains/**', '.github/workflows/brains-*.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: brains-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    defaults:
+      run:
+        working-directory: brains
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.lock && pip install -e ".[dev]"
+      - run: pytest -q
+        env:
+          BRAINS_TEST_ADMIN_DSN: host=localhost port=5432 user=postgres dbname=postgres
+      - name: Docker image builds
+        run: docker build -t dot-brains:ci .
