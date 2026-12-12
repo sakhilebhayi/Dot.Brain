@@ -26,18 +26,21 @@ move to the server"). Every claim below says how it is known.
 
 | Capability | What is missing |
 |---|---|
-| Answers from real Ollama models | Models not pulled on this machine. Run `brains-eval` with `qwen3:8b` once they are (needs the owner's go to download about 8 GB). |
+| Answers from real Ollama models | First run scheduled on the owner's Mac for 23:00 on 2026-12-12 (`scripts/overnight-real-model-eval.sh` pulls the models, then runs `brains-eval`). |
 | Anthropic provider | Code written against SDK 2.20.0; no API call made (no key, and external providers are off by default). |
-| InfoDot context client and platform summaries | Tested against InfoDot's real response shapes (`tests/test_infodot_context.py`); InfoDot's side is built on branch `feat/brains-connect`, not merged. |
-| Executing work in Dot.Tasks | dot-connect 0.5.0 accepts caller `brain` (InfoDot branch); Tasks needs it synced after InfoDot merges. |
+| InfoDot context client and platform summaries | Tested against InfoDot's real response shapes (`tests/test_infodot_context.py`); InfoDot's side is merged (InfoDot #609), not deployed, and switched off. |
+| Executing work in Dot.Tasks | dot-connect 0.5.0 (accepts caller `brain`) merged into Tasks (#113); not deployed. |
 | Docker image, Compose stack, Caddy, backups, deploy with rollback | No Docker on this machine and no server. CI (Dot.Brain `.github/workflows/brains-tests.yml`) runs the tests and builds the image on every change to `brains/`. |
 
 ## Planned (needs owner decisions or other repositories)
 
 - Server (Phase 1 report §14, decision 1). With Ollama the size goes up: see `docs/OPERATIONS.md`.
-- InfoDot (built, branch `feat/brains-connect`, not pushed): companion registration, context endpoint, ask page, knowledge push.
-- Summary providers: Tasks, Projects, Forms, Docs and HR built (each on `feat/connect-summary`, not pushed); Finance last, not built.
+- Deploys: InfoDot, Tasks, Projects, Forms, Sheet and HR deploy by hand (Finance last); Dot.docs is already live. Then switch on in
+  InfoDot (`BRAINS_ENABLED`, `BRAINS_URL` over https, `BRAINS_PILOT_COMPANIES`, the `brains_ask` feature), set
+  `BRAINS_CORS_ORIGINS` here, and run `php artisan brains:sync-knowledge`. The contract (`docs/contracts/INFODOT_BRAIN_CONTEXT.md`)
+  lists every PR.
 - Real-model evaluation: scheduled on the Mac for 23:00 on 2026-12-12 (`scripts/overnight-real-model-eval.sh`), log in `eval-results/`.
+- dot-connect 0.5.0 on the 13 platforms Brains does not read yet (still on 0.3.0).
 - Pilot business and screen (decision 5); platform AI clients moving to Brains (decision 6).
 - Process intelligence beyond templates: bottleneck detection from Tasks/Projects history, measured outcomes.
 - Streaming answers to the screen (CPU models take tens of seconds).

@@ -1,11 +1,15 @@
 # Contract: how InfoDot and the platforms connect to Dot.Brains
 
-As built on 2026-12-12. Branches, none pushed or merged:
+As built on 2026-12-12. Merged on 2026-12-12, or merging as their checks pass (Finance always last). A merge does not
+deploy, except in Dot.docs, which deploys on merge:
 
-- InfoDot `feat/brains-connect` (worktree `~/Dot/.wt-infodot-brains`): dot-connect 0.5.0, Brains as a Connect companion, the
-  business context endpoint, the ask page, the knowledge push.
-- Dot.Tasks, Dot.Projects, Dot.Forms, Dot.docs and Dot.HR, each on `feat/connect-summary` (worktrees `~/Dot/.wt-{tasks,projects,forms,docs,hr}-summary`):
-  the summary provider.
+- InfoDot #609: dot-connect 0.5.0, Brains as a Connect companion, the business context endpoint, the ask page, the knowledge
+  push. Not deployed.
+- The summary provider: Dot.Tasks #110, Dot.Projects #217, Dot.Forms #196, Dot.docs #261 (live) and Dot.HR #103. Dot.Finance
+  #101 merges last.
+- dot-connect 0.5.0 synced into Tasks #113, Projects #219, Forms #199, Sheet #489, docs #264, HR #107 and Finance #103
+  (Finance last).
+- The service itself: Dot.Brain #55, under `brains/`.
 
 Everything is off until the owner sets `BRAINS_ENABLED=true`, `BRAINS_URL` and `BRAINS_PILOT_COMPANIES` in InfoDot's `.env`
 and makes the `brains_ask` feature available.
@@ -24,7 +28,7 @@ Connections:
 | infodot → brain | `brain.knowledge` | InfoDot pushes, removes and erases knowledge (service token) |
 | brain → infodot | `context.read` | the business context (§2) |
 | brain → tasks | `summary.read`, `work.create` | totals; a task once the person approves it |
-| brain → projects, forms, sheet, docs, hr | `summary.read` | totals |
+| brain → projects, forms, sheet, docs, hr, finance | `summary.read` | totals |
 
 ## 2. Acting for a person: always bound to the person's own request
 
@@ -69,7 +73,7 @@ reason), what is not known, sources with their trust, follow-up questions.
 ## 6. Platform summaries (dot-connect `summary.read`)
 
 `GET /api/connect/v1/summary` answers `{company_uuid, summary: {…}}`, totals only, for a person in the company. Brains renders
-each pair as a line. Done: Sheet and Files (earlier); on `feat/connect-summary` branches:
+each pair as a line. Done: Sheet and Files (earlier); added on 2026-12-12 (PR numbers above):
 
 - Tasks: open, overdue, due today, due in the next 7 days, open with nobody assigned, open for this person, done in the last 30 days.
 - Projects: open, past due, on hold, waiting for closure approval, completed in the last 90 days, open and overdue tasks in open
@@ -80,10 +84,14 @@ each pair as a line. Done: Sheet and Files (earlier); on `feat/connect-summary` 
 - HR: employees, on leave today, leave waiting for a decision, approved leave starting in the next 14 days, vacancies open, applications
   in progress, certifications expired and expiring in 60 days, open onboarding and leaving tasks. Only for the owner, an admin or a
   manager (the employee-list line); an employee with only their own record gets 404.
+- Finance: cash available, owed by customers and to suppliers (in total and overdue), invoices unpaid and overdue, supplier bills and
+  claims overdue, invoices, bills and expense claims waiting for approval, tax deadlines overdue and due in the next 14 days. Figures
+  are Finance's own ageing and cash position, formatted in the ledger's base currency. Only for a person with `view-finance` in the
+  company's ledger; personal ledgers are never read.
 
-Each answers 404 to a platform acting as itself and to anyone outside the business, and names nothing. To do: Finance, last.
+Each answers 404 to a platform acting as itself and to anyone outside the business, and names nothing.
 
 ## 7. Work from Brains
 
 dot-connect 0.5.0: caller `brain` may create work under sources `brain:action:{uuid}` only; work from Brains is never reported
-to InfoDot's process runs. Each platform needs 0.5.0 synced (after InfoDot merges) before Brains can execute there.
+to InfoDot's process runs. Synced on 2026-12-12 into the seven platforms Brains reads (PRs above). Only Tasks accepts `work.create` from Brains today.
