@@ -4,7 +4,7 @@ As built on 2026-12-12. Branches, none pushed or merged:
 
 - InfoDot `feat/brains-connect` (worktree `~/Dot/.wt-infodot-brains`): dot-connect 0.5.0, Brains as a Connect companion, the
   business context endpoint, the ask page, the knowledge push.
-- Dot.Tasks, Dot.Projects, Dot.Forms and Dot.docs, each on `feat/connect-summary` (worktrees `~/Dot/.wt-{tasks,projects,forms,docs}-summary`):
+- Dot.Tasks, Dot.Projects, Dot.Forms, Dot.docs and Dot.HR, each on `feat/connect-summary` (worktrees `~/Dot/.wt-{tasks,projects,forms,docs,hr}-summary`):
   the summary provider.
 
 Everything is off until the owner sets `BRAINS_ENABLED=true`, `BRAINS_URL` and `BRAINS_PILOT_COMPANIES` in InfoDot's `.env`
@@ -24,7 +24,7 @@ Connections:
 | infodot → brain | `brain.knowledge` | InfoDot pushes, removes and erases knowledge (service token) |
 | brain → infodot | `context.read` | the business context (§2) |
 | brain → tasks | `summary.read`, `work.create` | totals; a task once the person approves it |
-| brain → projects, forms, sheet, docs | `summary.read` | totals |
+| brain → projects, forms, sheet, docs, hr | `summary.read` | totals |
 
 ## 2. Acting for a person: always bound to the person's own request
 
@@ -77,8 +77,11 @@ each pair as a line. Done: Sheet and Files (earlier); on `feat/connect-summary` 
 - Forms: published, not published yet, responses new / in review / open given to this person / in the last 7 and 30 days, counted
   only over the forms the person may manage.
 - Docs: documents, final, not final yet, changed in the last 30 days, open comments.
+- HR: employees, on leave today, leave waiting for a decision, approved leave starting in the next 14 days, vacancies open, applications
+  in progress, certifications expired and expiring in 60 days, open onboarding and leaving tasks. Only for the owner, an admin or a
+  manager (the employee-list line); an employee with only their own record gets 404.
 
-Each answers 404 to a platform acting as itself and to anyone outside the business, and names nothing. To do: HR; Finance last.
+Each answers 404 to a platform acting as itself and to anyone outside the business, and names nothing. To do: Finance, last.
 
 ## 7. Work from Brains
 
