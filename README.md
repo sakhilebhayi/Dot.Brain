@@ -160,6 +160,7 @@ dot-brain/
 │   ├── dot-engage.md
 │   ├── dot-press.md
 │   └── dot-tutor.md
+├── brains/                          # Dot.Brains: the Python business AI service (FastAPI, Postgres + pgvector, Ollama models by default) that answers a business's questions from its own records · its own docs/ · runs on its own server
 ├── indexes/
 │   ├── INDEX.md                     # Master persona-based navigation · Repository Steward Agent · everyone
 │   ├── GLOSSARY.md                  # Canonical term definitions · Knowledge Agent · everyone
@@ -259,6 +260,7 @@ Followed by a one-paragraph purpose statement and a "Related documents" cross-li
 | 1.10.0 | 2026-10-23 | Brand engine workflow | `services/brand-engine` gained `analyze`, `plan`, `verify` and `evidence assemble`, adapters for external tool reports and the analysis and plan schemas (ADR-0023, proposed). The engine reads reports and never runs a tool. Nothing is ratified; no real product has been scored. |
 | 1.11.0 | 2026-10-23 | Brand engine governance, Skill and Action | `services/brand-engine` gained `propose` and `lint-proposal` (proposals, the ratification ledger, `--check-ratified`), the thin Claude Skill `dot-brand-experience` with its installer, and the CI helper behind the reusable `.github/workflows/brand-assess.yml`; `brand/governance/` and `schemas/` gained the proposal and changelog schemas; CODEOWNERS extended (ADR-0024, proposed). No command ratifies anything; nothing is ratified; no real product has been scored. |
 | 1.12.0 | 2026-10-28 | R-12 event contract | Registered `services/ux-interactions/` (the privacy-minimised interaction event contract: taxonomy, validator, idempotency; no emitter, collector or dashboard), `schemas/ux-interaction-event.schema.json` and ADR-0025 (proposed; owner decisions D1–D3 open). Nothing measures anything yet. |
+| 1.13.0 | 2026-12-12 | Dot.Brains service | Registered `brains/`, the Python business AI service from the Dot.Brains brief, with its history, and its workflows `.github/workflows/brains-tests.yml` (tests and image build on changes to `brains/`) and `brains-deploy.yml` (manual only, needs a server that does not exist yet). Nothing deployed; no model has answered a real business yet.
 
 ## Open Questions
 

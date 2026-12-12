@@ -1,0 +1,110 @@
+# Dot.Brains on one server: Caddy (HTTPS) -> API -> PostgreSQL (pgvector) and Ollama.
+# Only Caddy publishes ports. Postgres has no route to the internet. Ollama needs one only to download models
+# (operator-run `ollama-pull`); it sends no business data anywhere.
+# Image tags: pin each to the digest seen at first deploy (docs/OPERATIONS.md, "Pin images").
+name: brains
+
+services:
+  caddy:
+    image: ${CADDY_IMAGE:-caddy:2}
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      BRAINS_DOMAIN: ${BRAINS_DOMAIN:?set BRAINS_DOMAIN in deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [api]
+    networks: [edge]
+
+  api:
+    image: dot-brains:${BRAINS_VERSION:-latest}
+    build: { context: .., dockerfile: Dockerfile }
+    restart: unless-stopped
+    env_file: [/etc/dot-brains/brains.env]   # app role only; the owner DSN lives in owner.env
+    environment:
+      BRAINS_OLLAMA_URL: http://ollama:11434
+    depends_on:
+      postgres: { condition: service_healthy }
+      ollama: { condition: service_started }
+    networks: [edge, internal]
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: 1g
+
+  migrate:
+    image: dot-brains:${BRAINS_VERSION:-latest}
+    profiles: ["migrate"]
+    env_file: [/etc/dot-brains/brains.env, /etc/dot-brains/owner.env]
+    command: ["brains-migrate"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [internal]
+
+  maintain:
+    image: dot-brains:${BRAINS_VERSION:-latest}
+    profiles: ["maintain"]
+    env_file: [/etc/dot-brains/brains.env, /etc/dot-brains/owner.env]
+    command: ["brains-maintain"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [internal]
+
+  postgres:
+    image: ${POSTGRES_IMAGE:-pgvector/pgvector:pg18}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: brains
+      POSTGRES_USER: brains_owner
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_owner_password
+    secrets: [pg_owner_password]
+    volumes: [pg-data:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U brains_owner -d brains"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [internal]
+    shm_size: 256m
+
+  ollama:
+    image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
+    restart: unless-stopped
+    environment:
+      OLLAMA_KEEP_ALIVE: 30m
+      OLLAMA_NUM_PARALLEL: "2"
+      OLLAMA_MAX_LOADED_MODELS: "2"
+    volumes: [ollama-models:/root/.ollama]
+    networks: [internal, egress]
+    # GPU servers: uncomment.
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
+
+  # Operator-run only: `docker compose --profile ollama-pull run --rm ollama-pull` downloads the configured models.
+  ollama-pull:
+    image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
+    profiles: ["ollama-pull"]
+    entrypoint: ["/bin/sh", "-c", "for m in $${BRAINS_OLLAMA_MODELS}; do OLLAMA_HOST=ollama:11434 ollama pull $$m || exit 1; done"]
+    environment:
+      BRAINS_OLLAMA_MODELS: ${BRAINS_OLLAMA_MODELS:-qwen3:8b qwen3:4b bge-m3}
+    networks: [internal]
+
+networks:
+  edge: {}
+  internal: { internal: true }
+  egress: {}
+
+volumes:
+  caddy-data: {}
+  caddy-config: {}
+  pg-data: {}
+  ollama-models: {}
+
+secrets:
+  pg_owner_password:
+    file: /etc/dot-brains/pg_owner_password
