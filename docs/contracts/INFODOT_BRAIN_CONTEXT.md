@@ -4,7 +4,8 @@ As built on 2026-12-12. Branches, none pushed or merged:
 
 - InfoDot `feat/brains-connect` (worktree `~/Dot/.wt-infodot-brains`): dot-connect 0.5.0, Brains as a Connect companion, the
   business context endpoint, the ask page, the knowledge push.
-- Dot.Tasks `feat/connect-summary` (worktree `~/Dot/.wt-tasks-summary`): the summary provider.
+- Dot.Tasks, Dot.Projects, Dot.Forms and Dot.docs, each on `feat/connect-summary` (worktrees `~/Dot/.wt-{tasks,projects,forms,docs}-summary`):
+  the summary provider.
 
 Everything is off until the owner sets `BRAINS_ENABLED=true`, `BRAINS_URL` and `BRAINS_PILOT_COMPANIES` in InfoDot's `.env`
 and makes the `brains_ask` feature available.
@@ -68,9 +69,16 @@ reason), what is not known, sources with their trust, follow-up questions.
 ## 6. Platform summaries (dot-connect `summary.read`)
 
 `GET /api/connect/v1/summary` answers `{company_uuid, summary: {…}}`, totals only, for a person in the company. Brains renders
-each pair as a line. Done: Sheet and Files (earlier), Tasks (`feat/connect-summary`: open, overdue, due today, due in the next
-7 days, open with nobody assigned, open for this person, done in the last 30 days). To do, one platform at a time: Projects,
-Forms, Docs, HR; Finance last.
+each pair as a line. Done: Sheet and Files (earlier); on `feat/connect-summary` branches:
+
+- Tasks: open, overdue, due today, due in the next 7 days, open with nobody assigned, open for this person, done in the last 30 days.
+- Projects: open, past due, on hold, waiting for closure approval, completed in the last 90 days, open and overdue tasks in open
+  projects, live risks. A private project counts only for its members, its owner and the business owner.
+- Forms: published, not published yet, responses new / in review / open given to this person / in the last 7 and 30 days, counted
+  only over the forms the person may manage.
+- Docs: documents, final, not final yet, changed in the last 30 days, open comments.
+
+Each answers 404 to a platform acting as itself and to anyone outside the business, and names nothing. To do: HR; Finance last.
 
 ## 7. Work from Brains
 

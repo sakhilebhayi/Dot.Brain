@@ -36,7 +36,7 @@ move to the server"). Every claim below says how it is known.
 
 - Server (Phase 1 report §14, decision 1). With Ollama the size goes up: see `docs/OPERATIONS.md`.
 - InfoDot (built, branch `feat/brains-connect`, not pushed): companion registration, context endpoint, ask page, knowledge push.
-- Summary providers: Tasks built (branch `feat/connect-summary`); Projects, Forms, Docs, HR to do; Finance last.
+- Summary providers: Tasks, Projects, Forms and Docs built (each on `feat/connect-summary`, not pushed); HR to do; Finance last.
 - Real-model evaluation: scheduled on the Mac for 23:00 on 2026-12-12 (`scripts/overnight-real-model-eval.sh`), log in `eval-results/`.
 - Pilot business and screen (decision 5); platform AI clients moving to Brains (decision 6).
 - Process intelligence beyond templates: bottleneck detection from Tasks/Projects history, measured outcomes.
