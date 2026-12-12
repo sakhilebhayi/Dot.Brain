@@ -1,92 +1,78 @@
-# Contract: what InfoDot and the platforms must add for Dot.Brains
+# Contract: how InfoDot and the platforms connect to Dot.Brains
 
-Brains is built against the contracts below. None of them exists yet. Until they do, Brains runs on seeded test
-businesses (`BRAINS_CONTEXT_SOURCE=fixtures`). Each item is a small PR in the repository named, done one platform at
-a time. InfoDot goes first. Finance goes last.
+As built on 2026-12-12. Branches, none pushed or merged:
 
-## 1. InfoDot: register Brains as a Connect platform
+- InfoDot `feat/brains-connect` (worktree `~/Dot/.wt-infodot-brains`): dot-connect 0.5.0, Brains as a Connect companion, the
+  business context endpoint, the ask page, the knowledge push.
+- Dot.Tasks `feat/connect-summary` (worktree `~/Dot/.wt-tasks-summary`): the summary provider.
 
-- `config/connect.php` `connections`:
-  - `brain` → `infodot: [context.read]`
-  - `brain` → `tasks: [summary.read, work.create, work.read]`
-  - `brain` → `projects`, `finance`, `sheet`, `forms`, `docs`, `hr`, `analytics`: `[summary.read]`
-  - `infodot` → `brain: [brain.ask, brain.actions, brain.knowledge]`
-- `config/ecosystem.php` `service_secrets`: `brain` → `ECOSYSTEM_SECRET_BRAIN` (with the `_NEXT` rotation slot).
-  The same value goes into Brains' `BRAINS_CONNECT_SECRET`.
-- On-behalf tokens for `brain`: today the person must have signed in to the *calling* platform within 30 days.
-  Brains has no sign-in. **Rule to add:** InfoDot issues `brain` an on-behalf token for a person and company only
-  when that person signed in to InfoDot within 30 days and is an active member of that company. Brains asks for
-  such tokens only while handling a request from that person, so there is no background access.
+Everything is off until the owner sets `BRAINS_ENABLED=true`, `BRAINS_URL` and `BRAINS_PILOT_COMPANIES` in InfoDot's `.env`
+and makes the `brains_ask` feature available.
 
-## 2. InfoDot: business context endpoint
+## 1. Brains is a Connect companion, not a platform
 
-`GET /api/connect/v1/companies/{company_uuid}/brain-context`. Auth: a Connect on-behalf token with audience
-`infodot` and scope `context.read`, whose `company` claim equals `{company_uuid}`; otherwise 404. Cache it per
-company for 60 s (the shared host is throttled). It must stay light.
+`config/connect.php` `companions.brain`: no sign-in, not in the catalogue, never given a service token by the token endpoint
+(`client_credentials` answers `unauthorized_client`). Its shared secret is in `ecosystem.service_secrets` like a platform's; it
+counts as live only while Brains is enabled.
 
-```json
-{
-  "contract": 1,
-  "as_of": "2026-12-12T10:00:00Z",
-  "company": {"uuid": "…", "name": "Kasi Fresh Grocers"},
-  "maturity": "small",
-  "profile": {
-    "trading_name": "…", "industry": "Retail", "business_type": "Private company", "size_band": "2-10",
-    "employee_count": 6, "stage": "Operating", "registration_number": "…", "offering": "…",
-    "regions": ["Tembisa"], "objectives": ["…"], "challenges": ["…"]
-  },
-  "goals": [{"title": "…", "target": "…", "progress": "…", "due": "2027-03-31"}],
-  "processes": [{"name": "Cash flow tracking", "status": "running", "level": "Essential", "steps_done": 2, "steps_total": 3}],
-  "journey": {"level": "Running"},
-  "templates": [{"name": "…", "level": "Essential", "for": ["small"], "steps": [{"step": "…", "platform": "sheet", "kind": "cash-flow"}]}],
-  "solutions": [{"id": 77, "title": "…", "summary": "…", "verified": true}],
-  "platforms": ["tasks", "finance", "forms"]
-}
-```
+Connections:
 
-| Field | Rule |
-|---|---|
-| `maturity` | One of `idea, registered, small, growing, established, large`. If it is absent, Brains derives it from stage and headcount. |
-| `processes[].status` | `adopted, running, draft, todo, not_for_us`, mapped from the journey desk states. |
-| `templates` | Only the templates that fit this business, with each step's platform and work kind from `connect.work_kinds`. |
-| `solutions` | The business's own questions with solutions. `verified` marks established knowledge; everything else is treated as discussed. |
-| `platforms` | The platforms this company uses and this person may open. |
+| Caller → receiver | Scopes | Used for |
+|---|---|---|
+| infodot → brain | `brain.ask`, `brain.actions` | the person's browser asks and decides (token minted by InfoDot, `Brains::askToken`) |
+| infodot → brain | `brain.knowledge` | InfoDot pushes, removes and erases knowledge (service token) |
+| brain → infodot | `context.read` | the business context (§2) |
+| brain → tasks | `summary.read`, `work.create` | totals; a task once the person approves it |
+| brain → projects, forms, sheet, docs | `summary.read` | totals |
 
-## 3. InfoDot: push approved knowledge
+## 2. Acting for a person: always bound to the person's own request
 
-When a process is adopted, a solution is verified or a business document is published, InfoDot calls
-`POST {brains}/v1/knowledge/upsert` with a service token (scope `brain.knowledge`):
+Brains gets a token for a person only by exchange at InfoDot's token endpoint with `subject_token` set to the token InfoDot
+gave the person's browser (`aud=brain`, `azp=infodot`, unexpired). InfoDot checks the person and company match, the person is
+a member, and the company is in the pilot. So Brains has no access in anyone's name except while that person is asking.
 
-```json
-{"company_uuid": "…", "ref": "process:42", "title": "…", "text": "…", "trust": "established", "version": "3"}
-```
+## 3. Business context
 
-- **Withdrawing knowledge:** when an item is unpublished or deleted, InfoDot calls `/v1/knowledge/remove` with the
-  same `company_uuid` and `ref`.
-- **Closing a company:** InfoDot calls `/v1/businesses/{uuid}/erase`.
+`GET /api/connect/v1/companies/{uuid}/brain-context` on InfoDot, with an on-behalf token (`aud=infodot`, `azp=brain`, scope
+`context.read`, same company). 404 for anything else. Cached 60 s per company and person; own rate limit (120 a minute).
 
-Queue all three calls on the existing outbox, so they retry.
+Body (`contract: 1`): `as_of`, `company`, `maturity`, `profile` (labels only, no VAT or contact details), open `goals` (if
+the person may read them), `processes` (adopted and running, with step counts), journey `level`, `templates` (to do at the
+current and next level, `fits: true`), the company's own verified `solutions` (at most 10), `platforms` it holds.
+Read by `src/brains/context/infodot.py`; tested against this shape in `tests/test_infodot_context.py`.
 
-## 4. InfoDot: the ask screen
+## 4. Knowledge push
 
-InfoDot calls `POST {brains}/v1/ask` with a Connect on-behalf token for the signed-in person and active company:
-audience `brain`, scopes `brain.ask brain.actions`. The body is `{"question": "...", "conversation_id": "..."}`.
+`App\Services\Brains\BrainsKnowledge` in InfoDot. Pilot companies only, Brains enabled only.
 
-The screen must show:
-- the trust label of every source
-- claims marked unsupported, as unverified
-- unavailable sources
-- each prepared action with its reason, and Approve and Reject buttons. These call `/v1/actions/{id}/approve` and
-  `/reject` with a fresh token.
+- Adopted procedure (process `approved` with a current version) → `POST /v1/knowledge/upsert`, `ref` `process:{uuid}`, trust
+  `established`, text = purpose, trigger, outcome, completion criteria, common mistakes and the steps at its level.
+- Retired or deleted procedure → `POST /v1/knowledge/remove`.
+- Verified company solution → upsert `solution:{id}`; verification withdrawn or deleted → remove.
+- Company closed → `POST /v1/businesses/{uuid}/erase`.
 
-Put the screen behind a feature switch, for a pilot business first.
+Changes wait in `brains_outbox` (a newer change replaces an unsent one) and are sent by `connect:flush-events`, already in
+InfoDot's essential cron. 5xx and 429 retry with growing delays; other 4xx are parked and logged.
 
-## 5. dot-connect package (every platform, via sync.sh)
+## 5. The ask page
 
-- **`WorkController::create`** today refuses any caller other than `infodot`, and `WorkOrder::SOURCE_PATTERN`
-  requires `infodot:…`.
-  - Allow `brain` as a caller (the Connect matrix still decides who may send work where).
-  - Accept sources matching `brain:action:<uuid>`.
-- **`summary`** answers 501 unless a `SummaryProvider` is bound. It returns `{"company_uuid": "...", "summary": {...}}`:
-  totals and counts only, never records, as Connect promises business owners. Sheet and Files have one. Brains renders the
-  key/value pairs as they come. To add, in order: Tasks, then Projects, Forms, docs, HR (counts only), Finance last.
+`/business/{uuid}/ask` in InfoDot, behind the `brains_ask` feature (registered in `development`) and the pilot list. The
+browser fetches a five-minute token from `POST …/ask/token` and calls Brains directly (`/v1/ask`,
+`/v1/actions/{id}/approve|reject`), because an answer can take minutes and the host has few PHP processes. Brains must list
+InfoDot's origin in `BRAINS_CORS_ORIGINS`. InfoDot's CSP `connect-src` already allows any `https:` address.
+
+Each answer is shown as a ledger: summary, claims with their kind (fact, calculation, estimate, assumption) and sources,
+recommendations, actions (only `confirm_and_execute` ones get Approve and Reject; restricted ones show "Not allowed" with the
+reason), what is not known, sources with their trust, follow-up questions.
+
+## 6. Platform summaries (dot-connect `summary.read`)
+
+`GET /api/connect/v1/summary` answers `{company_uuid, summary: {…}}`, totals only, for a person in the company. Brains renders
+each pair as a line. Done: Sheet and Files (earlier), Tasks (`feat/connect-summary`: open, overdue, due today, due in the next
+7 days, open with nobody assigned, open for this person, done in the last 30 days). To do, one platform at a time: Projects,
+Forms, Docs, HR; Finance last.
+
+## 7. Work from Brains
+
+dot-connect 0.5.0: caller `brain` may create work under sources `brain:action:{uuid}` only; work from Brains is never reported
+to InfoDot's process runs. Each platform needs 0.5.0 synced (after InfoDot merges) before Brains can execute there.

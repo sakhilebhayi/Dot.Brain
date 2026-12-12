@@ -3,7 +3,7 @@
 As of 2026-12-12. Built without a server, per the owner's instruction ("build the AI now, test everything once we
 move to the server"). Every claim below says how it is known.
 
-## Implemented and tested (55 automated tests, local PostgreSQL 18 + pgvector, mock model)
+## Implemented and tested (60 automated tests, local PostgreSQL 18 + pgvector, mock model)
 
 | Capability | Evidence |
 |---|---|
@@ -28,15 +28,16 @@ move to the server"). Every claim below says how it is known.
 |---|---|
 | Answers from real Ollama models | Models not pulled on this machine. Run `brains-eval` with `qwen3:8b` once they are (needs the owner's go to download about 8 GB). |
 | Anthropic provider | Code written against SDK 2.20.0; no API call made (no key, and external providers are off by default). |
-| InfoDot context client and platform summaries | InfoDot endpoint does not exist yet (contract §2). |
-| Executing work in Dot.Tasks | dot-connect refuses caller `brain` today (contract §5). |
+| InfoDot context client and platform summaries | Tested against InfoDot's real response shapes (`tests/test_infodot_context.py`); InfoDot's side is built on branch `feat/brains-connect`, not merged. |
+| Executing work in Dot.Tasks | dot-connect 0.5.0 accepts caller `brain` (InfoDot branch); Tasks needs it synced after InfoDot merges. |
 | Docker image, Compose stack, Caddy, backups, deploy with rollback | No Docker on this machine and no server. CI builds the image once the repo is on GitHub. |
 
 ## Planned (needs owner decisions or other repositories)
 
 - Server (Phase 1 report §14, decision 1). With Ollama the size goes up: see `docs/OPERATIONS.md`.
-- InfoDot: register `brain`, the brain-context endpoint, knowledge push, the ask screen behind a switch (contract §1–4).
-- dot-connect: accept caller `brain`; summary providers per platform, Finance last (contract §5).
+- InfoDot (built, branch `feat/brains-connect`, not pushed): companion registration, context endpoint, ask page, knowledge push.
+- Summary providers: Tasks built (branch `feat/connect-summary`); Projects, Forms, Docs, HR to do; Finance last.
+- Real-model evaluation: scheduled on the Mac for 23:00 on 2026-12-12 (`scripts/overnight-real-model-eval.sh`), log in `eval-results/`.
 - Pilot business and screen (decision 5); platform AI clients moving to Brains (decision 6).
 - Process intelligence beyond templates: bottleneck detection from Tasks/Projects history, measured outcomes.
 - Streaming answers to the screen (CPU models take tens of seconds).
