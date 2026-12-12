@@ -1,0 +1,6 @@
+[Unit]
+Description=Dot.Brains daily maintenance (retention, ledger check)
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/dot-brains/deploy
+ExecStart=/usr/bin/docker compose --profile maintain run --rm maintain

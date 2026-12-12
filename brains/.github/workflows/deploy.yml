@@ -1,0 +1,37 @@
+name: Deploy
+
+# Manual only. Needs repository secrets BRAINS_DEPLOY_HOST, BRAINS_DEPLOY_USER, BRAINS_DEPLOY_SSH_KEY and
+# BRAINS_DEPLOY_KNOWN_HOSTS, which exist only once the server does (docs/OPERATIONS.md).
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Git ref to deploy
+        required: true
+        default: main
+
+permissions:
+  contents: read
+
+concurrency: { group: deploy-brains, cancel-in-progress: false }
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    steps:
+      - name: Deploy over SSH
+        env:
+          HOST: ${{ secrets.BRAINS_DEPLOY_HOST }}
+          USER: ${{ secrets.BRAINS_DEPLOY_USER }}
+          KEY: ${{ secrets.BRAINS_DEPLOY_SSH_KEY }}
+          KNOWN: ${{ secrets.BRAINS_DEPLOY_KNOWN_HOSTS }}
+          REF: ${{ inputs.ref }}
+        run: |
+          test -n "$HOST" || { echo "No server configured yet"; exit 1; }
+          case "$REF" in *[!A-Za-z0-9._/-]*) echo "bad ref"; exit 1;; esac
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/key && chmod 600 ~/.ssh/key
+          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/key "$USER@$HOST" "cd /opt/dot-brains && sudo deploy/deploy.sh '$REF'"
