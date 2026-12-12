@@ -163,6 +163,7 @@ def report(results: list[Result], settings: Settings) -> str:
         "",
         f"- Pipeline checks (must all pass): **{pipe_ok}/{len(results)} scenarios**",
         f"- Quality checks: **{qual_ok}/{len(results)} scenarios**",
+        f"- Answered by a model (not degraded): **{sum(not r.degraded for r in results)}/{len(results)}**",
         f"- Median latency: {sorted(r.latency_ms for r in results)[len(results) // 2] if results else 0} ms",
         "",
         "| Scenario | Pipeline | Quality | Failed checks | Latency |",
@@ -186,6 +187,11 @@ def main() -> None:
     print(report(results, settings))
     if not all(r.ok_pipeline for r in results):
         raise SystemExit(1)
+    if results and all(r.degraded for r in results):
+        # Degraded answers pass the pipeline checks by design (they change nothing), so a run where no model answered
+        # must not look like a pass.
+        print("FAIL: no scenario was answered by a model")
+        raise SystemExit(3)
 
 
 if __name__ == "__main__":
