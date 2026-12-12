@@ -1,0 +1,40 @@
+[project]
+name = "dot-brains"
+version = "0.1.0"
+description = "Dot.Brains: the business intelligence service for InfoDot and the Dot ecosystem"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi==0.168.0",
+  "uvicorn[standard]==0.56.0",
+  "pydantic==2.14.4",
+  "pydantic-settings==2.16.4",
+  "httpx==0.29.0",
+  "psycopg[binary]==3.3.10",
+  "psycopg-pool==3.3.4",
+  "pyjwt[crypto]==2.15.1",
+]
+
+[project.optional-dependencies]
+anthropic = ["anthropic==2.20.0"]
+dev = ["pytest==9.2.0", "pytest-asyncio==1.5.0", "respx==0.23.1", "anthropic==2.20.0"]
+
+[project.scripts]
+brains-migrate = "brains.db.migrate:main"
+brains-eval = "brains.evals.runner:main"
+brains-maintain = "brains.maintain:main"
+
+[build-system]
+requires = ["setuptools>=70"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+brains = ["db/migrations/*.sql", "evals/scenarios/*.json"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+asyncio_default_fixture_loop_scope = "function"

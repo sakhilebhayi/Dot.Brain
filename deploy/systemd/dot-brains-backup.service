@@ -1,0 +1,7 @@
+[Unit]
+Description=Dot.Brains nightly database backup
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/dot-brains/deploy
+EnvironmentFile=-/etc/dot-brains/backup.env
+ExecStart=/opt/dot-brains/deploy/backup.sh

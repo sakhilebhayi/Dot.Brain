@@ -1,0 +1,114 @@
+# Operations
+
+## Server sizing (with free Ollama models on the same server)
+
+Running the models ourselves changes the size of server we need. The model needs most of the memory, and on a
+CPU-only server the answer time is set by CPU speed. These are planning estimates. Measure them on the real server
+with `brains-eval` before go-live.
+
+| Profile | vCPU | RAM | Disk | GPU | Models | Expected answer time |
+|---|---|---|---|---|---|---|
+| **Minimum (pilot, CPU only)** | 8 | 16 GB | 100 GB SSD | none | `qwen3:4b` reasoning, `bge-m3` embeddings | about 30–90 s per answer |
+| **Recommended (CPU only)** | 16 | 32 GB | 150 GB SSD | none | `qwen3:8b` reasoning, `qwen3:4b` classify, `bge-m3` | about 30–60 s, two answers at once |
+| **Recommended (interactive)** | 8 | 32 GB | 200 GB SSD | 1× 16–24 GB VRAM | `qwen3:8b` or `qwen3:14b`, `bge-m3` | a few seconds |
+
+Memory split on the recommended CPU profile:
+
+| Component | Approximate RAM |
+|---|---|
+| `qwen3:8b` (4-bit) | 6 GB |
+| `qwen3:4b` | 3 GB |
+| `bge-m3` | 1.5 GB |
+| PostgreSQL | 2 GB |
+| API | 1 GB |
+| Operating system and headroom | the rest |
+
+The South African cloud providers in the Phase 1 report offer CPU servers. A GPU server may mean a provider
+outside South Africa, which matters for POPIA. That is an owner decision. The code is the same either way: set the
+`BRAINS_WORKLOAD_*` chains.
+
+## First deploy
+
+On a fresh Ubuntu 24.04 server, as root:
+
+1. Install Docker Engine and the compose plugin (Docker's own apt repository), git and openssl.
+2. `git clone` this repository to `/opt/dot-brains`.
+3. Point the DNS name (for example `brains.infodot.co.za`) at the server. `export BRAINS_DOMAIN=brains.infodot.co.za`.
+4. `cd /opt/dot-brains/deploy && ./bootstrap.sh`.
+   - **The first run** writes `/etc/dot-brains/brains.env` with generated database and Guardian secrets, then
+     stops. Fill in `BRAINS_CONNECT_SECRET` (the value InfoDot holds as `ECOSYSTEM_SECRET_BRAIN`) and the platform
+     URLs.
+   - **The second run** builds, migrates, sets the app role's password, pulls the models, starts everything, and
+     enables the nightly backup and maintenance timers.
+5. Firewall: allow 22 (from known addresses only), 80 and 443. Nothing else.
+6. **Pin images:** record the digest of each running image (`docker compose images --format json`) and set
+   `CADDY_IMAGE`, `POSTGRES_IMAGE` and `OLLAMA_IMAGE` to `name@sha256:…` in `/opt/dot-brains/deploy/.env`.
+7. **Check:**
+   - `curl -fsS https://$BRAINS_DOMAIN/healthz`
+   - `curl -fsS -H "Authorization: Bearer <guardian token>" https://$BRAINS_DOMAIN/guardian/health`. Every check
+     should be healthy.
+   - Run the evaluation once against a staging database:
+     `docker compose run --rm -e BRAINS_ENVIRONMENT=staging api brains-eval`.
+8. **Monitoring:** enrol Brains with Guardian. Add `platforms/guardian/dot-brains.json` in Dot.Brain, with the
+   health URL above and the token secret.
+
+## Deploying a new version
+
+Use the GitHub Actions workflow **Deploy**, run by hand with a git ref. It runs `deploy/deploy.sh` on the server:
+
+1. a backup
+2. checkout
+3. build
+4. migrate
+5. restart the API
+6. a health check for up to 60 s
+
+If the health check fails, the previous image is restarted. Migrations must be backwards compatible with the
+previous version (add, never rename or drop in the same release), so a rollback never needs a database restore.
+
+The deploy workflow needs the repository secrets `BRAINS_DEPLOY_HOST`, `BRAINS_DEPLOY_USER`,
+`BRAINS_DEPLOY_SSH_KEY` and `BRAINS_DEPLOY_KNOWN_HOSTS`, and a GitHub environment `production` with required
+reviewers.
+
+## Backups and restore
+
+- **Nightly backup:** `dot-brains-backup.timer` runs `deploy/backup.sh` at 01:30. It writes a compressed,
+  AES-256-encrypted `pg_dump` to `/var/backups/dot-brains`, keeps 14 days, and copies it off the server when
+  `BRAINS_BACKUP_REMOTE` (an rclone remote) is set in `/etc/dot-brains/backup.env`. **Set the remote. A backup kept
+  only on the same server is not a backup.**
+- **The passphrase** is in `/etc/dot-brains/backup_passphrase`. Keep a copy outside the server (the owner's
+  password manager).
+- **Restore drill (monthly, and before go-live):**
+  1. Run `deploy/restore.sh <file>`. It restores into a separate `brains_restore` database and prints row counts.
+  2. Compare them with the live database.
+  3. To switch: stop the API, rename the databases, start the API.
+- **Ollama models** are not backed up. `docker compose --profile ollama-pull run --rm ollama-pull` downloads them
+  again.
+
+## Daily maintenance
+
+`dot-brains-maintain.timer` runs at 02:30, as the database owner:
+
+- deletes conversations older than `BRAINS_CONVERSATION_RETENTION_DAYS` (default 180)
+- deletes expired knowledge
+- deletes usage rows older than 400 days
+- verifies every business's ledger chain
+
+A broken chain exits with code 2 and shows as a failed unit in `systemctl --failed`.
+
+## Restart and recovery
+
+- Every container restarts automatically, unless an operator stopped it.
+- **Ollama down:** answers degrade to "can't answer right now" and nothing changes. Guardian sees `models: critical`.
+- **PostgreSQL down:** the API returns 500 and Guardian sees `database: critical`.
+- **A platform down:** answers say that platform is unavailable.
+
+## Secrets
+
+| Secret | Where | Rotate |
+|---|---|---|
+| Database owner and app passwords | `/etc/dot-brains/pg_*_password`, `brains.env` | yearly, or on staff change |
+| `BRAINS_CONNECT_SECRET` | `brains.env`, and InfoDot as `ECOSYSTEM_SECRET_BRAIN` | via InfoDot's `_NEXT` slot, no downtime |
+| `BRAINS_GUARDIAN_TOKEN` | `brains.env`, and Dot.Brain repository secret | yearly |
+| `BRAINS_ANTHROPIC_API_KEY` (only if approved) | `brains.env` | per provider policy |
+| Backup passphrase | `/etc/dot-brains/backup_passphrase` and the owner's password manager | never without re-encrypting old backups |
