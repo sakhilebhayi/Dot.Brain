@@ -42,7 +42,7 @@ def client(**kw) -> InfoDotContext:
 async def test_context_is_read_with_a_person_bound_token_and_mapped():
     token = respx.post(f"{HUB}/api/connect/v1/token").mock(return_value=httpx.Response(200, json={"access_token": "ctx-token", "expires_in": 300}))
     respx.get(f"{HUB}/api/connect/v1/companies/{CO}/brain-context").mock(return_value=httpx.Response(200, json=BODY))
-    respx.get("https://tasks.test/api/connect/v1/summary").mock(return_value=httpx.Response(200, json={"as_of": "2026-12-12T09:00:00Z", "figures": [{"label": "Overdue", "value": "4"}]}))
+    respx.get("https://tasks.test/api/connect/v1/summary").mock(return_value=httpx.Response(200, json={"company_uuid": CO, "summary": {"open": 12, "overdue": 4, "due_this_week": 3}}))
     respx.get("https://finance.test/api/connect/v1/summary").mock(return_value=httpx.Response(501, json={"error": "not_implemented"}))
 
     loaded = await client().load(PERSON)
@@ -56,6 +56,7 @@ async def test_context_is_read_with_a_person_bound_token_and_mapped():
     catalogue = next(s for s in loaded.sources if s.id == "infodot:catalogue")
     assert "Log the complaint -> platform forms" in catalogue.content and "kind None" not in catalogue.content
     assert loaded.unavailable == ["finance"]
+    assert "- overdue: 4" in next(s for s in loaded.sources if s.id == "tasks:summary").content
     assert next(s for s in loaded.sources if s.id == "infodot:solution:77").trust.value == "discussed"
 
 

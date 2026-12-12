@@ -87,17 +87,6 @@ Put the screen behind a feature switch, for a pilot business first.
   requires `infodot:…`.
   - Allow `brain` as a caller (the Connect matrix still decides who may send work where).
   - Accept sources matching `brain:action:<uuid>`.
-- **`summary`** answers 501 unless a `SummaryProvider` is bound. Brains reads summaries in this shape:
-
-  ```json
-  {"as_of": "…", "figures": [{"label": "Overdue", "value": "4", "note": "oldest 16 days"}], "items": [{"title": "…", "state": "overdue", "due": "2026-12-01"}]}
-  ```
-
-  Platforms to bind one, in order:
-  1. Tasks (open, overdue, due this week)
-  2. Projects (active, behind schedule with reasons, milestones due)
-  3. Forms (responses and complaint themes)
-  4. Sheet (exists)
-  5. docs
-  6. HR (counts only, no personal details)
-  7. Finance (income and expenses by month, the largest changes), last
+- **`summary`** answers 501 unless a `SummaryProvider` is bound. It returns `{"company_uuid": "...", "summary": {...}}`:
+  totals and counts only, never records, as Connect promises business owners. Sheet and Files have one. Brains renders the
+  key/value pairs as they come. To add, in order: Tasks, then Projects, Forms, docs, HR (counts only), Finance last.

@@ -64,8 +64,11 @@ class InfoDotContext:
                 body = r.json()
             except (ConnectError, httpx.HTTPError, ValueError):
                 return None
-            return Source(id=f"{platform}:summary", title=f"{platform} summary", platform=platform, trust=Trust.REPORTED,
-                          as_of=_parse_time(body.get("as_of")), content=_render_summary(body))
+            summary = body.get("summary") if isinstance(body, dict) else None
+            if not isinstance(summary, dict) or body.get("company_uuid") != person.company_uuid:
+                return None
+            return Source(id=f"{platform}:summary", title=f"Dot.{platform.capitalize()} totals", platform=platform, trust=Trust.REPORTED,
+                          as_of=datetime.now(UTC), content=_render_summary(summary))
 
         results = await asyncio.gather(*(one(p) for p in platforms))
         sources = [s for s in results if s is not None]
@@ -96,13 +99,16 @@ def _to_context(data: dict) -> BusinessContext:
     )
 
 
-def _render_summary(body: dict) -> str:
+def _render_summary(summary: dict, prefix: str = "") -> str:
+    """dot-connect summaries are totals and counts only (never records), as flat or one-level nested key/value pairs."""
     lines = []
-    for item in body.get("figures", []):
-        lines.append(f"- {item.get('label')}: {item.get('value')}" + (f" ({item['note']})" if item.get("note") else ""))
-    for item in body.get("items", [])[:20]:
-        lines.append(f"- {item.get('title')}" + (f" [{item['state']}]" if item.get("state") else "") + (f" due {item['due']}" if item.get("due") else ""))
-    return "\n".join(lines) or "No figures reported."
+    for key, value in list(summary.items())[:40]:
+        label = f"{prefix}{str(key).replace('_', ' ')}"
+        if isinstance(value, dict):
+            lines.append(_render_summary(value, prefix=f"{label}, "))
+        elif isinstance(value, (str, int, float, bool)) or value is None:
+            lines.append(f"- {label}: {'not known' if value is None else value}")
+    return "\n".join(line for line in lines if line) or "No figures reported."
 
 
 def _parse_time(value: str | None) -> datetime | None:
