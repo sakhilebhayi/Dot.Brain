@@ -27,6 +27,45 @@ The South African cloud providers in the Phase 1 report offer CPU servers. A GPU
 outside South Africa, which matters for POPIA. That is an owner decision. The code is the same either way: set the
 `BRAINS_WORKLOAD_*` chains.
 
+## Small server (4 GB, hosted answering model)
+
+Owner decision 2026-12-23 (Option B): run Brains on a small, plain Linux server (not the cPanel host) and let
+Anthropic's hosted Claude Opus 5.5 write the answers. Only the `bge-m3` embedding model runs here, so business
+documents are turned into search vectors on our own server.
+
+| Need | Value |
+|---|---|
+| Server | Unmanaged Ubuntu 24.04 VPS with root, separate from the cPanel host; South African data centre |
+| RAM / disk | 4 GB plus 2 GB swap / 60 GB SSD or more |
+| vCPU | 2 or more |
+| Files | `deploy/docker-compose.small.yml` (memory caps) and `deploy/brains.env.small.example` (models and policy) |
+| Secret | `BRAINS_ANTHROPIC_API_KEY` in `/etc/dot-brains/brains.env` |
+| Answer time | a few seconds (hosted model) plus local search |
+
+Memory caps in the override: API 512 MB, PostgreSQL 1 GB (`shared_buffers` 256 MB), Ollama 2 GB with one model
+loaded and one request at a time, unloaded after 10 idle minutes. Caddy and the operating system share the rest.
+
+What changes for the data:
+
+- The question and the context for one answer (profile, goals, processes, platform summaries, matching document
+  passages) go to Anthropic for each answer. Usage is billed per token by Anthropic.
+- Identity numbers, bank and card numbers and HR records are never sent (`BRAINS_EXTERNAL_BLOCKED_CLASSES`). With
+  no local answering model, a question that carries one of those gets the safe "can't answer right now" reply.
+- Moving back to local models later is a settings change: put `ollama:` entries first in the `BRAINS_WORKLOAD_*`
+  chains, remove `COMPOSE_FILE` from `deploy/.env`, and pull the models on a bigger server.
+
+To use it, follow "First deploy" with two differences:
+
+1. Before step 4, add swap: `fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile`,
+   then add `/swapfile none swap sw 0 0` to `/etc/fstab`.
+2. In step 4, run `BRAINS_DOMAIN=brains.infodot.co.za BRAINS_PROFILE=small ./bootstrap.sh`. It writes
+   `COMPOSE_FILE=docker-compose.yml:docker-compose.small.yml` to `deploy/.env`, installs the small env file, and pulls
+   only `bge-m3`. Fill in `BRAINS_ANTHROPIC_API_KEY` with the other values; the second run refuses to start while any
+   `CHANGE_ME` value is left.
+
+`brains-eval` with this profile calls the hosted model for each of its 13 scenarios and is billed: run it only with
+the owner's go.
+
 ## First deploy
 
 On a fresh Ubuntu 24.04 server, as root:
