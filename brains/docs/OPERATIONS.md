@@ -30,7 +30,8 @@ outside South Africa, which matters for POPIA. That is an owner decision. The co
 ## Small server (4 GB, hosted answering model)
 
 Owner decision 2026-12-23 (Option B): run Brains on a small, plain Linux server (not the cPanel host) and let
-Anthropic's hosted Claude Opus 5.5 write the answers. Only the `bge-m3` embedding model runs here, so business
+Anthropic's hosted Claude Haiku 5.5 sort the questions and write the answers (owner's pick, the lowest-cost hosted
+model; about $0.002 per answer at list price, against about $0.06 on Claude Opus 5.5). Only the `bge-m3` embedding model runs here, so business
 documents are turned into search vectors on our own server.
 
 | Need | Value |
@@ -51,6 +52,9 @@ What changes for the data:
   passages) go to Anthropic for each answer. Usage is billed per token by Anthropic.
 - Identity numbers, bank and card numbers and HR records are never sent (`BRAINS_EXTERNAL_BLOCKED_CLASSES`). With
   no local answering model, a question that carries one of those gets the safe "can't answer right now" reply.
+- Haiku has no automatic fallback to another model when it declines a question; that question gets the safe
+  reply. To use a stronger model for answers only, put it in `BRAINS_WORKLOAD_REASON` (for example
+  `["anthropic:claude-sonnet-5-5"]`); classify and extract can stay on Haiku.
 - Moving back to local models later is a settings change: put `ollama:` entries first in the `BRAINS_WORKLOAD_*`
   chains, remove `COMPOSE_FILE` from `deploy/.env`, and pull the models on a bigger server.
 

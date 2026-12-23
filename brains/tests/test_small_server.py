@@ -43,7 +43,7 @@ def test_small_profile_answers_with_anthropic_and_embeds_locally() -> None:
     s = _small_settings()
     assert s.allow_external_providers is True
     for chain in (s.workload_classify, s.workload_reason, s.workload_extract):
-        assert chain == ["anthropic:claude-opus-5-5"]
+        assert chain == ["anthropic:claude-haiku-5-5"]
     assert s.workload_embed == ["ollama:bge-m3"]
     # The default blocked classes still apply: these never leave the server.
     assert {"identity_number", "bank_account", "card_number", "hr_personal"} <= set(s.external_blocked_classes)
@@ -75,12 +75,12 @@ def test_compose_override_caps_memory_for_a_4gb_server() -> None:
     assert "qwen" not in text
 
 
-def _message(text: str, stop_reason: str = "end_turn") -> dict:
+def _message(text: str, stop_reason: str = "end_turn", model: str = "claude-opus-5-5") -> dict:
     return {
         "id": "msg_test",
         "type": "message",
         "role": "assistant",
-        "model": "claude-opus-5-5",
+        "model": model,
         "content": [{"type": "text", "text": text}],
         "stop_reason": stop_reason,
         "stop_sequence": None,
@@ -142,3 +142,17 @@ async def test_anthropic_bad_key_is_a_provider_error() -> None:
     )
     with pytest.raises(ProviderError, match="credentials rejected"):
         await provider.generate_json("claude-opus-5-5", "s", "u", {}, 100)
+
+
+async def test_haiku_request_has_no_refusal_fallback() -> None:
+    """The small profile's model: Haiku 5.5 has no server-side fallback, so the provider must not ask for one."""
+    provider, sent = _provider(httpx2.Response(200, json=_message('{"answer": "ok"}', model="claude-haiku-5-5")))
+    g = await provider.generate_json("claude-haiku-5-5", "sys", "question", {"type": "object"}, 4000)
+
+    assert g.model == "claude-haiku-5-5" and g.data == {"answer": "ok"}
+    (request,) = sent
+    body = json.loads(request.content)
+    assert body["model"] == "claude-haiku-5-5"
+    assert "fallbacks" not in body
+    assert "server-side-fallback" not in request.headers.get("anthropic-beta", "")
+    assert body["output_config"]["effort"] == "medium"
