@@ -1,0 +1,43 @@
+# Small-server profile (4 GB RAM, no GPU): answers come from a hosted model (Anthropic), so Ollama only runs the
+# bge-m3 embedding model that turns documents and questions into vectors for search. Business documents are
+# embedded on this server; only the question and the context for one answer are sent to the hosted model, and the
+# data policy never sends identity numbers, bank or card numbers, or HR records.
+#
+# Turn it on once, in deploy/.env:  COMPOSE_FILE=docker-compose.yml:docker-compose.small.yml
+# (bootstrap.sh writes that line when run with BRAINS_PROFILE=small). Every `docker compose` command in
+# deploy.sh, backup.sh, restore.sh and the systemd units then uses it.
+#
+# Memory caps (hard limits, the kernel stops a container that passes its cap instead of starving the others):
+#   api 512 MB, postgres 1 GB, ollama 2 GB (bge-m3 needs about 1.2 GB), caddy uncapped (about 50 MB).
+# Add 2 GB of swap on the server as a cushion (docs/OPERATIONS.md, "Small server").
+services:
+  api:
+    mem_limit: 512m
+
+  postgres:
+    mem_limit: 1g
+    shm_size: 128m
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=512MB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - max_connections=40
+
+  ollama:
+    mem_limit: 2g
+    environment:
+      # One model, one request at a time; unload after 10 idle minutes to hand the memory back.
+      OLLAMA_KEEP_ALIVE: 10m
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+
+  ollama-pull:
+    environment:
+      BRAINS_OLLAMA_MODELS: bge-m3

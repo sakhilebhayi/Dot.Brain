@@ -32,6 +32,15 @@ move to the server"). Every claim below says how it is known.
 | Executing work in Dot.Tasks | dot-connect 0.5.0 (accepts caller `brain`) merged into Tasks (#113); not deployed. |
 | Docker image, Compose stack, Caddy, backups, deploy with rollback | No Docker on this machine and no server. CI (Dot.Brain `.github/workflows/brains-tests.yml`) runs the tests and builds the image on every change to `brains/`. |
 
+## Small-server profile (owner decision 2026-12-23, Option B)
+
+The owner's server is a 4 GB machine, too small for local answering models. Brains runs with Anthropic's Claude Opus
+5.5 answering and only `bge-m3` local (`deploy/docker-compose.small.yml`, `deploy/brains.env.small.example`,
+`BRAINS_PROFILE=small ./bootstrap.sh`; docs/OPERATIONS.md, "Small server"). Tested without network: the profile's
+settings, the data policy keeping blocked classes local, the memory caps, and the exact request the Anthropic
+provider sends (model, JSON schema output, effort, refusal fallback) and how it reads refusals, bad JSON and a bad
+key (`tests/test_small_server.py`). Not yet done: a live call with the real key, and `brains-eval` on the server.
+
 ## Planned (needs owner decisions or other repositories)
 
 - Server (Phase 1 report §14, decision 1). With Ollama the size goes up: see `docs/OPERATIONS.md`.
