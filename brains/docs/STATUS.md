@@ -34,8 +34,8 @@ move to the server"). Every claim below says how it is known.
 
 ## Small-server profile (owner decision 2026-12-23, Option B)
 
-The owner's server is a 4 GB machine, too small for local answering models. Brains runs with Anthropic's Claude Opus
-5.5 answering and only `bge-m3` local (`deploy/docker-compose.small.yml`, `deploy/brains.env.small.example`,
+The owner's server is a 4 GB machine, too small for local answering models. Brains runs with Anthropic's Claude Haiku
+5.5 answering (owner's choice of model, same day) and only `bge-m3` local (`deploy/docker-compose.small.yml`, `deploy/brains.env.small.example`,
 `BRAINS_PROFILE=small ./bootstrap.sh`; docs/OPERATIONS.md, "Small server"). Tested without network: the profile's
 settings, the data policy keeping blocked classes local, the memory caps, and the exact request the Anthropic
 provider sends (model, JSON schema output, effort, refusal fallback) and how it reads refusals, bad JSON and a bad
